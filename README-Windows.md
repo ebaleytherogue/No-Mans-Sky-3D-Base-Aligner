@@ -4,6 +4,8 @@ Extract the portable ZIP and run `NMS-Base-Aligner.exe`. Keep the `_internal` fo
 
 In either mode, **Ground Reference** starts at the Base Computer's local Y = 0. Enter an elevation or choose **Move ground plane** under **Drag action** and drag vertically in the viewer. The optional lower plane follows at the configured depth. These visual guides use no measured terrain data and are excluded from saved base files.
 
+The viewer opens with **Drag action** set to **Orbit camera**. The **Alignment scope** controls remain available in single-file mode; when Selective Alignment is enabled, applying movement moves only the selected construction pieces. See the [Run Guide](NMS_Base_Aligner_Run_Guide.md#browser-controls-and-export) for finding and focusing parts, highlighting part elevations, hiding electrical and logic objects, and other viewer controls.
+
 For optional meshes, put a compatible `models` folder next to the EXE. See [How to activate models](How_to_activate_models.md).
 
 ## Build the prototype

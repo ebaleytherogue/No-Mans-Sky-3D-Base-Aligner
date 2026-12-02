@@ -126,7 +126,15 @@ The corrected reference itself retains its exact After geometry when it is in th
 
 Inspect original gray and proposed blue points, the green reference, orange fixed computer, and orientation arrows. In selective mode, selected pieces are yellow and unselected pieces are subdued. The viewer shows positions, not part meshes.
 
-Drag in **Orbit camera** mode to look around; scroll to zoom or right-drag to pan. In Windows Portable, start a left drag with Ctrl held to switch between **Orbit camera** and **Pan camera**. The dropdown keeps the mode you just used after you release Ctrl. Top, Front, Side, and Fit control the camera only. Select **Rotate base on selected axis** or **Move base on selected axis**, choose X/Y/Z, then drag. Colored axis handles indicate the selected local axis. Numeric fields allow exact values. Manual rotation uses fixed local X, then Y, then Z axes about the manual pivot, followed by translation. Changing the pivot preserves the proposed layout instead of clearing adjustments.
+The **Drag action** defaults to **Orbit camera** when the editor opens. Drag in Orbit camera mode to look around; scroll to zoom or right-drag to pan. In Windows Portable, start a left drag with Ctrl held to switch between **Orbit camera** and **Pan camera**. The dropdown keeps the mode you just used after you release Ctrl. Top, Front, Side, and Fit control the camera only. Select **Rotate base on selected axis** or **Move base on selected axis**, choose X/Y/Z, then drag. Colored axis handles indicate the selected local axis. Numeric fields allow exact values. Manual rotation uses fixed local X, then Y, then Z axes about the manual pivot, followed by translation. Changing the pivot preserves the proposed layout instead of clearing adjustments.
+
+#### Part inspection
+
+**Find a part** searches by object ID, part type, or object index. Choose a match, use **Previous** or **Next** to move among matches, and click **Focus** to center the camera on that part. Focusing changes the view, not the part's coordinates.
+
+Under **Part origin elevations**, enable **Highlight lowest (blue)** or **Highlight highest (orange)** to mark parts at the corresponding Y elevation. The lists include every tied part and the **Focus** buttons center the view on the selected entry. Elevations use object origins, which may be above a part's bottom surface. The tools use the proposed positions when **Show proposed** is enabled and the original positions otherwise.
+
+**Hide electrical and logic objects** filters those objects from the viewer. It does not remove them from the base data or adjusted export.
 
 **Undo** restores earlier edits, including applied movements, scope, selection, and connection assignments. **Redo** reapplies an undone edit. **Reset to original** removes measured and manual corrections and keeps the current selection. In single-file mode, Reset recalculates attachments from the original geometry. In two-file mode, Reset retains the connection assignments and latest After metadata.
 
@@ -145,7 +153,7 @@ The planes show estimated elevations. They use no measured terrain data, stay ou
 
 ### Selective Alignment
 
-Leave **Enable Selective Alignment** unchecked to move the whole construction using the existing rules, with the Base Computer fixed. Enable it when only an affected area needs correction.
+The **Alignment scope** fieldset remains available in single-file mode. Leave **Enable Selective Alignment** unchecked to move the whole construction using the existing rules, with the Base Computer fixed. Enable it when only an affected area needs correction; applying movement then moves only the selected construction pieces and leaves unselected pieces in place.
 
 1. Check **Enable Selective Alignment**, then choose **Select pieces** under **Drag action**.
 2. Choose **Rectangle** or **Circle** and **Replace**, **Add**, or **Remove**. Draw around original object positions; the circle grows outward from the drag's starting point. A click picks the nearest eligible original point within the click tolerance.
