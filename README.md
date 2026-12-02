@@ -4,6 +4,10 @@ See walkthrough video at https://youtu.be/1q_TYTSEzFk
 
 Align and adjust No Man's Sky bases exported through Vector Commander's NMSE. Transfer construction between bases, repair a shifted or tilted base, or adjust placement manually in an offline browser editor.
 
+## Importing, Shelving, and Replicating Your Bases
+
+If you wish to manipulate bases, import and export your and other travelers' bases, in your gamesave file, use my [No-Mans-Sky-Base-Replicator](https://github.com/ebaleytherogue/No-Mans-Sky-Base-Replicator) project.
+
 ## Choose a workflow
 
 | Goal | Workflow | Inputs |
@@ -21,9 +25,11 @@ Visit the 'Releases' section (right frame of GitHub) and grab this version, as i
 
 ## Browser features
 
-Whole-base alignment is the default; the Base Computer stays fixed. In single-file mode, enter movement and rotation values, then click **Apply Measured Movement** to commit the preview. A selection limits the move to those pieces. With no pieces selected, the move applies to the whole base. In two-file mode, the measured X/Y/Z translation and rotation options control the correction calculated from the two exports. The editor includes a selectable pivot, Undo, Redo, Reset, camera presets, and downloadable exports.
+Whole-base alignment is the default; the Base Computer stays fixed. The viewer opens with **Drag action** set to **Orbit camera**. In single-file mode, the **Alignment scope** controls remain available. When Selective Alignment is enabled, applying movement moves only the selected construction pieces; choose **Move whole base** to return to whole-base scope. In two-file mode, the measured X/Y/Z translation and rotation options control the correction calculated from the two exports. The editor includes a selectable pivot, Undo, Redo, Reset, camera presets, and downloadable exports.
 
 Check **Enable Selective Alignment** to select pieces with a rectangle, circle, or individual clicks. Add/remove selection controls refine membership; camera changes preserve it. Electrical wires (`^U_POWERLINE`), short-range teleporter cables (`^U_PORTALLINE`), and supply pipes (`^U_PIPELINE`) are excluded from selection. Matched endpoints follow their sockets when attached objects move. Free ends and unattached junctions stay fixed during selective movement. If a single-file move affects an unresolved connection, **Cancel** leaves the move unapplied and **Move anyway** applies it while preserving the unresolved record.
+
+Inspection controls include **Find a part** search by object ID, type, or index; optional lowest/highest part-origin highlights; and a **Hide electrical and logic objects** display filter. Hidden objects remain in the base data and adjusted export. See the [Run Guide](NMS_Base_Aligner_Run_Guide.md#browser-controls-and-export) for these controls and their behavior.
 
 Coordinates use X/Z horizontally and Y vertically. Camera direction does not redefine those axes. The [coordinate explanation](NMS_Base_Aligner_Run_Guide.md#coordinates-and-axes) is included in the Run Guide.
 
