@@ -240,14 +240,20 @@ def render_editor(before_path, after_path=None, reference=None):
     before = read_base(before_path)
     after = read_base(after_path) if after_path else copy.deepcopy(before)
     pairs = reference_pairs(before, after, reference)
-    return render_editor_data(before, after if after_path else None, pairs)
+    filenames = {
+        'before': Path(before_path).name,
+        'after': Path(after_path).name if after_path else '',
+    }
+    return render_editor_data(before, after if after_path else None, pairs, filenames)
 
 
-def render_editor_data(before, after, pairs):
+def render_editor_data(before, after, pairs, filenames=None):
     app_dir = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
     models = load_models(app_dir / 'models', before['Objects'])
     payload = json.dumps({'before': before, 'after': after,
-                          'pairs': pairs, 'models': models}, allow_nan=False).replace('<', '\\u003c').replace('&', '\\u0026')
+                          'pairs': pairs, 'models': models,
+                          'filenames': filenames or {'before': '', 'after': ''}},
+                         allow_nan=False).replace('<', '\\u003c').replace('&', '\\u0026')
     template_path = Path(__file__).with_name('nms_base_editor.html')
     try:
         template = template_path.read_text(encoding='utf-8')
@@ -279,7 +285,11 @@ def main():
             raise AlignmentError('Output must not replace an input.')
         if args.output.exists() and not args.overwrite:
             raise AlignmentError('Output exists; choose another name or use --overwrite.')
-        html = render_editor_data(before, after if args.after else None, pairs)
+        filenames = {
+            'before': args.before.name,
+            'after': args.after.name if args.after else '',
+        }
+        html = render_editor_data(before, after if args.after else None, pairs, filenames)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(html, encoding='utf-8')
         print(f'Created {args.output}. Open it in your browser; select the reference, refine, then download the adjusted base.')
