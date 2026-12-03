@@ -116,7 +116,7 @@ In single-file mode, enter exact values under **Rotation about reference (degree
 
 ### Browser controls and export
 
-The generated page is self-contained and works offline; no file is sent to a server.
+The generated page is self-contained and works offline; no file is sent to a server. The source filename appears at the upper right of the viewer. If an After export is included in the generated page or added later, both filenames appear there.
 
 **Add After file** loads a corrected export into the open page. The editor detects the calibration reference, retains current manual adjustments, and reports validation errors without discarding the current layout. This file input is local even though the interaction is sometimes called an upload. Loading After does not itself apply the measured correction.
 
