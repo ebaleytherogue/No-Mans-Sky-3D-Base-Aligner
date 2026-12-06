@@ -2,7 +2,7 @@
 
 ## Requirements and shared precautions
 
-Use Python 3.9 or newer and Vector Commander's NMSE .nmsbase exports. No extra Python packages are needed. For 3D repair and browser editing, keep nms_base_align.py, nms_base_align_3d.py, and nms_base_editor.html together.
+Use Python 3.9 or newer and Vector Commander's NMSE .nmsbase exports. The Windows desktop app also accepts a single-base JSON export or a decoded gamesave JSON; when opening a gamesave, choose the base to edit from the list. No extra Python packages are needed. For 3D repair and browser editing, keep nms_base_align.py, nms_base_align_3d.py, and nms_base_editor.html together.
 
 Run commands from the folder containing the scripts and exports, or supply full paths. On Windows, py commonly starts Python; substitute python if that is your command. Commands can also be saved in a .bat file. Use -h for help.
 

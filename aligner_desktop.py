@@ -1,5 +1,6 @@
 """Portable desktop host for the existing Aligner viewer."""
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -12,11 +13,13 @@ from PySide6.QtWebEngineCore import (
 )
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLineEdit, QMainWindow, QMessageBox, QPushButton, QVBoxLayout,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSizePolicy,
+    QVBoxLayout,
 )
 
-from nms_base_align_3d import AlignmentError, render_editor
+from nms_base_align import read_base, validate_base_data
+from nms_base_align_3d import AlignmentError, reference_pairs, render_editor_data
 
 
 VIEWER = QUrl("aligner://viewer/index.html")
@@ -137,33 +140,42 @@ class AlignerWindow(QMainWindow):
     def show_preferences(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Preferences")
-        form = QFormLayout()
-        read_location = QLineEdit(self.folder_preference("preferences/base_files_location", "folders/open"))
-        export_location = QLineEdit(self.folder_preference("preferences/adjusted_base_location", "folders/save"))
+        dialog.setSizeGripEnabled(True)
+        screen = QApplication.primaryScreen()
+        available_width = screen.availableGeometry().width() if screen else 980
+        dialog.setMinimumWidth(min(650, available_width))
+        layout = QVBoxLayout(dialog)
+        read_location = QLineEdit(self.folder_preference("preferences/base_files_location", "folders/open"), dialog)
+        export_location = QLineEdit(self.folder_preference("preferences/adjusted_base_location", "folders/save"), dialog)
 
-        def folder_row(field, title):
+        def folder_row(label, field, title):
+            field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            field.setToolTip(field.text())
+            field.textChanged.connect(field.setToolTip)
             row = QHBoxLayout()
-            row.addWidget(field)
-            browse = QPushButton("Browse…")
+            row.addWidget(field, 1)
+            browse = QPushButton("Browse…", dialog)
             browse.clicked.connect(lambda: self.choose_folder(field, title))
             row.addWidget(browse)
-            return row
+            layout.addWidget(QLabel(label, dialog))
+            layout.addLayout(row)
 
-        form.addRow("Base files location (To Read)", folder_row(read_location, "Choose base files folder"))
-        form.addRow("Adjusted Base files location (To Export)", folder_row(export_location, "Choose adjusted base folder"))
-        remember_browsed = QCheckBox("Remember browsed locations")
+        folder_row("Base files location (To Read)", read_location, "Choose base files folder")
+        folder_row("Adjusted Base files location (To Export)", export_location, "Choose adjusted base folder")
+        remember_browsed = QCheckBox("Remember browsed locations", dialog)
         remember_browsed.setChecked(self.remember_browsed_locations())
-        form.addRow(remember_browsed)
-        remember_window = QCheckBox("Remember window location between sessions")
+        layout.addWidget(remember_browsed)
+        remember_window = QCheckBox("Remember window location between sessions", dialog)
         remember_window.setChecked(self.settings.value("preferences/remember_window_location", False, type=bool))
-        form.addRow(remember_window)
+        layout.addWidget(remember_window)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dialog
+        )
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
-        layout = QVBoxLayout(dialog)
-        layout.addLayout(form)
         layout.addWidget(buttons)
+        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 390)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.settings.setValue("preferences/base_files_location", read_location.text().strip())
             self.settings.setValue("preferences/adjusted_base_location", export_location.text().strip())
@@ -181,15 +193,39 @@ class AlignerWindow(QMainWindow):
         )
         if not before:
             return
+        try:
+            before_base, before_label = self.load_selected_base(Path(before))
+        except (AlignmentError, OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Cannot open base", str(exc))
+            return
+        if before_base is None:
+            return
         after = None
+        after_base = None
         if paired:
             after, _ = QFileDialog.getOpenFileName(
                 self, "Open After base", str(Path(before).parent), BASE_FILTER
             )
             if not after:
                 return
+            try:
+                after_base, _ = self.load_selected_base(Path(after))
+            except (AlignmentError, OSError, ValueError) as exc:
+                QMessageBox.warning(self, "Cannot open base", str(exc))
+                return
+            if after_base is None:
+                return
         try:
-            html = render_editor(Path(before), Path(after) if after else None)
+            if after_base is None:
+                html = render_editor_data(
+                    before_base, None, reference_pairs(before_base, before_base),
+                    {"before": before_label, "after": ""},
+                )
+            else:
+                html = render_editor_data(
+                    before_base, after_base, reference_pairs(before_base, after_base),
+                    {"before": before_label, "after": Path(after).name},
+                )
         except (AlignmentError, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Cannot open base", str(exc))
             return
@@ -198,7 +234,55 @@ class AlignerWindow(QMainWindow):
             self.settings.setValue("preferences/base_files_location", str(most_recent_folder))
         self.content.html = html.encode("utf-8")
         self.view.reload()
-        self.statusBar().showMessage(Path(before).name)
+        self.statusBar().showMessage(before_label)
+
+    def load_selected_base(self, path):
+        """Load one NMSE export, or select one base from an exported gamesave JSON."""
+        if path.suffix.lower() != ".json":
+            return read_base(path), path.name
+
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise AlignmentError(f"Cannot read {path}: {exc}") from exc
+
+        # Preserve the existing workflow for single-base JSON exports.
+        if isinstance(data, dict) and isinstance(data.get("Objects"), list):
+            return read_base(path), path.name
+
+        candidates = find_gamesave_bases(data)
+        if not candidates:
+            raise AlignmentError(
+                f"{path} does not contain any bases in BaseContext.PlayerStateData.PersistentPlayerBases."
+            )
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Select a base")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Choose a base from this gamesave:", dialog))
+        choices = QComboBox(dialog)
+        for index, base in candidates:
+            name = base_name(base) or f"Unnamed base {index + 1}"
+            base_type = base.get("BaseType", {})
+            if isinstance(base_type, dict):
+                base_type = base_type.get("PersistentBaseTypes", "")
+            if isinstance(base_type, str) and base_type:
+                name = f"{name} — {base_type}"
+            choices.addItem(f"{name} (base #{index + 1})", index)
+        layout.addWidget(choices)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 390)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None, None
+
+        selected_index = choices.currentData()
+        selected = next(base for index, base in candidates if index == selected_index)
+        # Validate the selected record using the same checks as .nmsbase files.
+        validate_base_data(selected, f"base #{selected_index + 1} in {path.name}")
+        return selected, path.name
 
     def request_export(self):
         self.view.page().runJavaScript("document.getElementById('download')?.click()")
@@ -228,6 +312,48 @@ class AlignerWindow(QMainWindow):
 
         download.stateChanged.connect(remember_completed_save)
         download.accept()
+
+
+def find_gamesave_bases(data):
+    """Find the PersistentPlayerBases collection in a decoded NMS gamesave."""
+    def find_collection(value):
+        if isinstance(value, dict):
+            bases = value.get("PersistentPlayerBases")
+            if isinstance(bases, (list, dict)):
+                return bases
+            for child in value.values():
+                found = find_collection(child)
+                if found is not None:
+                    return found
+        elif isinstance(value, list):
+            for child in value:
+                found = find_collection(child)
+                if found is not None:
+                    return found
+        return None
+
+    collection = find_collection(data)
+    if isinstance(collection, list):
+        return [(index, base) for index, base in enumerate(collection) if isinstance(base, dict)]
+    if isinstance(collection, dict):
+        result = []
+        for ordinal, (key, base) in enumerate(collection.items()):
+            if not isinstance(base, dict):
+                continue
+            try:
+                index = int(key)
+            except (TypeError, ValueError):
+                index = ordinal
+            result.append((index, base))
+        return result
+    return []
+
+
+def base_name(base):
+    name = base.get("Name", "")
+    if isinstance(name, dict):
+        name = name.get("Value", "")
+    return name.strip() if isinstance(name, str) else ""
 
 
 def main():

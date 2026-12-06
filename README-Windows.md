@@ -1,6 +1,6 @@
 # NMS 3D Base Aligner for Windows
 
-Extract the portable ZIP and run `NMS-Base-Aligner.exe`. Keep the `_internal` folder beside it. Use the File menu to open one base for manual editing or both Before and After for measured correction. The viewer can also add After after opening a single base. The open filename or filenames appear at the upper right of the viewer. Use **Save adjusted base** or the viewer's existing download button to choose a destination for the adjusted export.
+Extract the portable ZIP and run `NMS-Base-Aligner.exe`. Keep the `_internal` folder beside it. Use the File menu to open one base for manual editing or both Before and After for measured correction. You can open an `.nmsbase` export, a single-base JSON export, or a decoded gamesave JSON. When you choose a gamesave, select a base from the list. The viewer can also add After after opening a single base. The open filename or filenames appear at the upper right of the viewer. Use **Save adjusted base** or the viewer's existing download button to choose a destination for the adjusted export.
 
 Choose **File > Preferences** to set the **Base files location (To Read)** and **Adjusted Base files location (To Export)** folders. With **Remember browsed locations** enabled, opening or exporting a file updates the corresponding folder preference; with it disabled, browsing does not change the saved folder values. **Remember window location between sessions** restores the window's last screen position when enabled. When disabled, the window opens centered on the primary screen.
 
