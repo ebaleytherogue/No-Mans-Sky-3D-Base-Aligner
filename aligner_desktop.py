@@ -15,7 +15,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSizePolicy,
-    QVBoxLayout,
+    QRadioButton, QVBoxLayout,
 )
 
 from nms_base_align import read_base, validate_base_data
@@ -147,6 +147,7 @@ class AlignerWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         read_location = QLineEdit(self.folder_preference("preferences/base_files_location", "folders/open"), dialog)
         export_location = QLineEdit(self.folder_preference("preferences/adjusted_base_location", "folders/save"), dialog)
+        gamesave_location = QLineEdit(self.folder_preference("preferences/gamesave_files_location"), dialog)
 
         def folder_row(label, field, title):
             field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -162,6 +163,7 @@ class AlignerWindow(QMainWindow):
 
         folder_row("Base files location (To Read)", read_location, "Choose base files folder")
         folder_row("Adjusted Base files location (To Export)", export_location, "Choose adjusted base folder")
+        folder_row("Gamesave files location", gamesave_location, "Choose gamesave files folder")
         remember_browsed = QCheckBox("Remember browsed locations", dialog)
         remember_browsed.setChecked(self.remember_browsed_locations())
         layout.addWidget(remember_browsed)
@@ -175,10 +177,11 @@ class AlignerWindow(QMainWindow):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 390)
+        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 450)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.settings.setValue("preferences/base_files_location", read_location.text().strip())
             self.settings.setValue("preferences/adjusted_base_location", export_location.text().strip())
+            self.settings.setValue("preferences/gamesave_files_location", gamesave_location.text().strip())
             self.settings.setValue("preferences/remember_browsed_locations", remember_browsed.isChecked())
             was_remembering = self.settings.value("preferences/remember_window_location", False, type=bool)
             self.settings.setValue("preferences/remember_window_location", remember_window.isChecked())
@@ -187,12 +190,33 @@ class AlignerWindow(QMainWindow):
                 self.settings.remove("window/y")
 
     def open_base(self, paired):
-        start_folder = self.folder_value("preferences/base_files_location", "folders/open")
+        source_kind = "base"
+        if not paired:
+            source_kind = self.choose_single_base_source()
+            if source_kind is None:
+                return
+
+        if source_kind == "gamesave":
+            preference_key = "preferences/gamesave_files_location"
+            start_folder = self.folder_value(preference_key)
+            file_filter = "Gamesave JSON (*.json);;All files (*)"
+            title = "Open gamesave file"
+        else:
+            preference_key = "preferences/base_files_location"
+            start_folder = self.folder_value(preference_key, "folders/open")
+            file_filter = BASE_FILTER
+            title = "Open Before base" if paired else "Open single base file"
+
         before, _ = QFileDialog.getOpenFileName(
-            self, "Open Before base", start_folder, BASE_FILTER
+            self, title, start_folder, file_filter
         )
         if not before:
             return
+        selected_folder = str(Path(before).parent)
+        # When the gamesave folder has not been set (or no longer exists), the
+        # first selected gamesave establishes it regardless of the remember toggle.
+        if source_kind == "gamesave" and not self.folder_value(preference_key):
+            self.settings.setValue(preference_key, selected_folder)
         try:
             before_base, before_label = self.load_selected_base(Path(before))
         except (AlignmentError, OSError, ValueError) as exc:
@@ -229,9 +253,11 @@ class AlignerWindow(QMainWindow):
         except (AlignmentError, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Cannot open base", str(exc))
             return
-        if self.remember_browsed_locations():
+        if self.remember_browsed_locations() and (paired or source_kind == "base"):
             most_recent_folder = Path(after or before).parent
             self.settings.setValue("preferences/base_files_location", str(most_recent_folder))
+        elif self.remember_browsed_locations() and source_kind == "gamesave":
+            self.settings.setValue(preference_key, selected_folder)
         self.content.html = html.encode("utf-8")
         self.view.reload()
         self.statusBar().showMessage(before_label)
@@ -274,7 +300,9 @@ class AlignerWindow(QMainWindow):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 390)
+        screen = QApplication.primaryScreen()
+        available_width = screen.availableGeometry().width() if screen else 980
+        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 150)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None, None
 
@@ -283,6 +311,27 @@ class AlignerWindow(QMainWindow):
         # Validate the selected record using the same checks as .nmsbase files.
         validate_base_data(selected, f"base #{selected_index + 1} in {path.name}")
         return selected, path.name
+
+    def choose_single_base_source(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Open Single Base")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Choose the source for the single base:", dialog))
+        base_file = QRadioButton("From Single Base File", dialog)
+        gamesave_file = QRadioButton("From Gamesave File", dialog)
+        base_file.setChecked(True)
+        layout.addWidget(base_file)
+        layout.addWidget(gamesave_file)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dialog
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.adjustSize()
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return "gamesave" if gamesave_file.isChecked() else "base"
 
     def request_export(self):
         self.view.page().runJavaScript("document.getElementById('download')?.click()")
