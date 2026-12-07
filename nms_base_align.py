@@ -28,20 +28,25 @@ def read_base(path):
         base = json.loads(path.read_text(encoding='utf-8-sig'))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise AlignmentError(f'Cannot read {path}: {exc}') from exc
+    return validate_base_data(base, str(path))
+
+
+def validate_base_data(base, label='base'):
+    """Validate an in-memory base record using the NMSE export requirements."""
     if not isinstance(base, dict) or not isinstance(base.get('Objects'), list):
-        raise AlignmentError(f'{path} is not an NMSE base JSON export.')
+        raise AlignmentError(f'{label} is not an NMSE base JSON export.')
     for i, obj in enumerate(base['Objects']):
         if not isinstance(obj, dict) or not isinstance(obj.get('ObjectID'), str):
-            raise AlignmentError(f'Invalid object #{i} in {path}.')
+            raise AlignmentError(f'Invalid object #{i} in {label}.')
         for field in ('Position', 'Up', 'At'):
             value = obj.get(field)
             if not isinstance(value, list) or len(value) != 3 or any(
                 not isinstance(n, (int, float)) or not math.isfinite(n) for n in value
             ):
-                raise AlignmentError(f'Invalid {field} on object #{i} in {path}.')
+                raise AlignmentError(f'Invalid {field} on object #{i} in {label}.')
     flags = [o for o in base['Objects'] if o['ObjectID'] == FLAG]
     if len(flags) != 1:
-        raise AlignmentError(f'{path} must contain exactly one {FLAG}; found {len(flags)}.')
+        raise AlignmentError(f'{label} must contain exactly one {FLAG}; found {len(flags)}.')
     return base
 
 
