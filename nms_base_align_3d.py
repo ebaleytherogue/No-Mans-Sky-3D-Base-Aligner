@@ -9,6 +9,13 @@ from pathlib import Path
 from nms_base_align import AlignmentError, FLAG, read_base, flag
 
 
+# Numeric tolerances for values that can be re-serialized with tiny float drift.
+BASE_POSITION_TOLERANCE = 0.01
+OBJECT_POSITION_TOLERANCE = 0.001
+ORIENTATION_TOLERANCE_DEGREES = 0.001
+VECTOR_SCALE_REL_TOLERANCE = 1e-5
+
+
 def dot(a, b):
     return sum(x*y for x, y in zip(a, b))
 
@@ -35,7 +42,8 @@ def frame(obj):
 def rotation(a, b):
     old, new = frame(a), frame(b)
     for field in ('Up', 'At'):
-        if not math.isclose(dot(a[field], a[field]), dot(b[field], b[field]), rel_tol=1e-5, abs_tol=1e-8):
+        if not math.isclose(dot(a[field], a[field]), dot(b[field], b[field]),
+                            rel_tol=VECTOR_SCALE_REL_TOLERANCE, abs_tol=1e-8):
             raise AlignmentError('Reference scale changed. Move and rotate the existing part without resizing it.')
     return [[sum(new[k][i]*old[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 
@@ -44,20 +52,48 @@ def mv(matrix, vector):
     return [dot(row, vector) for row in matrix]
 
 
+def vector_distance(a, b):
+    return math.sqrt(sum((x-y) ** 2 for x, y in zip(a, b)))
+
+
+def orientation_equal(a, b):
+    length_a = math.sqrt(dot(a, a))
+    length_b = math.sqrt(dot(b, b))
+    if length_a < 1e-9 or length_b < 1e-9:
+        return length_a == length_b
+    if not math.isclose(length_a, length_b, rel_tol=VECTOR_SCALE_REL_TOLERANCE, abs_tol=1e-8):
+        return False
+    cosine = max(-1.0, min(1.0, dot(a, b) / (length_a * length_b)))
+    return math.degrees(math.acos(cosine)) <= ORIENTATION_TOLERANCE_DEGREES
+
+
 def validate(before, after):
-    for key in ('GalacticAddress', 'Position', 'Forward'):
-        if before.get(key) != after.get(key):
-            raise AlignmentError(f'Base identity field {key} changed between exports.')
-    if flag(before) != flag(after):
+    if before.get('GalacticAddress') != after.get('GalacticAddress'):
+        raise AlignmentError('Base identity field GalacticAddress changed between exports.')
+    for key in ('Position', 'Forward'):
+        for base in (before, after):
+            value = base.get(key)
+            if (not isinstance(value, list) or len(value) != 3
+                    or any(not isinstance(n, (int, float)) or not math.isfinite(n) for n in value)):
+                raise AlignmentError(f'Base identity field {key} is missing or invalid.')
+    if vector_distance(before['Position'], after['Position']) > BASE_POSITION_TOLERANCE:
+        raise AlignmentError('Base identity field Position changed beyond the 0.01-unit tolerance.')
+    if not orientation_equal(before['Forward'], after['Forward']):
+        raise AlignmentError('Base identity field Forward changed beyond the 0.001-degree tolerance.')
+    before_flag, after_flag = flag(before), flag(after)
+    if (not geometry_equal(before_flag, after_flag)
+            or {k: v for k, v in before_flag.items() if k not in ('Position', 'Up', 'At')}
+            != {k: v for k, v in after_flag.items() if k not in ('Position', 'Up', 'At')}):
         raise AlignmentError('The Base Computer changed. Leave it untouched during calibration.')
     if Counter(o['ObjectID'] for o in before['Objects'] if not is_wiring(o)) != Counter(o['ObjectID'] for o in after['Objects'] if not is_wiring(o)):
         raise AlignmentError('Parts were added or deleted. Move and rotate one existing part only.')
 
 
 def geometry_equal(a, b):
-    return a['ObjectID'] == b['ObjectID'] and all(
-        abs(x-y) <= 1e-6 for key in ('Position', 'Up', 'At')
-        for x, y in zip(a[key], b[key]))
+    return (a['ObjectID'] == b['ObjectID']
+            and vector_distance(a['Position'], b['Position']) <= OBJECT_POSITION_TOLERANCE
+            and orientation_equal(a['Up'], b['Up'])
+            and orientation_equal(a['At'], b['At']))
 
 
 # Electrical wire geometry can change when a powered reference is moved.
@@ -89,8 +125,7 @@ def wiring_pairs(before, after):
     return pairs
 
 
-def reference_pairs(before, after, selector=None):
-    validate(before, after)
+def _matched_objects(before, after):
     old, new = before['Objects'], after['Objects']
     matches = wiring_pairs(before, after)
     remaining = {j for j, obj in enumerate(new) if not is_wiring(obj)}
@@ -103,7 +138,44 @@ def reference_pairs(before, after, selector=None):
             matches[i] = j
             remaining.remove(j)
     unmatched = [i for i in range(len(old)) if i not in matches and not is_wiring(old[i])]
-    changed = bool(unmatched)
+    return matches, unmatched, remaining
+
+
+def changed_reference_pairs(before, after):
+    """Return matched non-wiring pairs whose geometry changed beyond tolerance."""
+    validate(before, after)
+    old, new = before['Objects'], after['Objects']
+    _, unmatched, remaining = _matched_objects(before, after)
+    changed = []
+    ids = sorted({old[i]['ObjectID'] for i in unmatched})
+    for object_id in ids:
+        old_group = [i for i in unmatched if old[i]['ObjectID'] == object_id]
+        new_group = [j for j in sorted(remaining) if new[j]['ObjectID'] == object_id]
+        if len(old_group) != len(new_group):
+            raise AlignmentError('Parts were added or deleted. Move existing parts only.')
+        # Match repeated ObjectIDs by closest position first; break ties by index.
+        edges = sorted(
+            (vector_distance(old[i]['Position'], new[j]['Position']), i, j)
+            for i in old_group for j in new_group
+        )
+        used_old, used_new = set(), set()
+        for _, i, j in edges:
+            if i in used_old or j in used_new:
+                continue
+            used_old.add(i)
+            used_new.add(j)
+            changed.append((i, j))
+        if len(used_old) != len(old_group):
+            raise AlignmentError(f'Could not match changed {object_id} objects between exports.')
+        remaining.difference_update(used_new)
+    return changed
+
+
+def reference_pairs(before, after, selector=None):
+    validate(before, after)
+    old, new = before['Objects'], after['Objects']
+    matches, _, _ = _matched_objects(before, after)
+    changed = changed_reference_pairs(before, after)
     if selector:
         if ':' in selector:
             try:
@@ -120,13 +192,12 @@ def reference_pairs(before, after, selector=None):
                 raise AlignmentError('Reference ID is not unique; use before:after indices.')
             i, j = aa[0], bb[0]
         candidates = [(i, j)]
-    elif len(unmatched) == len(remaining) == 1:
-        candidates = [(unmatched[0], next(iter(remaining)))]
-    elif not changed:
-        candidates = [(i, j) for i, j in matches.items() if old[i]['ObjectID'] != FLAG and not is_wiring(old[i])]
+    elif changed:
+        candidates = changed
     else:
-        raise AlignmentError('More than one part changed. Export again after adjusting only the reference part.')
+        candidates = [(i, j) for i, j in matches.items() if old[i]['ObjectID'] != FLAG and not is_wiring(old[i])]
     valid = []
+    candidate_errors = []
     for i, j in candidates:
         a, b = old[i], new[j]
         if a['ObjectID'] == FLAG or is_wiring(a) or a['ObjectID'] != b['ObjectID']:
@@ -135,16 +206,19 @@ def reference_pairs(before, after, selector=None):
             continue
         if not changed and not geometry_equal(a, b):
             raise AlignmentError('Reference indices do not match the same unchanged part.')
-        if changed and (unmatched != [i] or remaining != {j}):
-            raise AlignmentError('Other parts changed besides the selected reference.')
+        if changed and (i, j) not in changed:
+            raise AlignmentError('Select one of the changed objects as the measured reference.')
         try:
             rotation(a, b)
-        except AlignmentError:
-            if selector or changed:
+        except AlignmentError as exc:
+            if selector or (changed and len(candidates) == 1):
                 raise
+            candidate_errors.append(exc)
             continue
         valid.append((i, j))
     if not valid:
+        if candidate_errors:
+            raise candidate_errors[0]
         raise AlignmentError('No reliable reference found. Choose an existing part with perpendicular, nonzero Up/At vectors.')
     return valid
 
@@ -152,8 +226,7 @@ def reference_pairs(before, after, selector=None):
 def align(before, after, pair, axes=(True, True, True), apply_rotation=True):
     i, j = pair
     a, b = before['Objects'][i], after['Objects'][j]
-    same_orientation = all(abs(x-y) <= 1e-6 for key in ('Up', 'At')
-                           for x, y in zip(a[key], b[key]))
+    same_orientation = all(orientation_equal(a[key], b[key]) for key in ('Up', 'At'))
     r = rotation(a, b) if apply_rotation and not same_orientation else None
     shift = [(y-x) if enabled else 0 for x, y, enabled in zip(a['Position'], b['Position'], axes)]
     result = copy.deepcopy(after)
@@ -244,15 +317,19 @@ def render_editor(before_path, after_path=None, reference=None):
         'before': Path(before_path).name,
         'after': Path(after_path).name if after_path else '',
     }
-    return render_editor_data(before, after if after_path else None, pairs, filenames)
+    selected_reference = None
+    if reference and after_path and pairs[0] in changed_reference_pairs(before, after):
+        selected_reference = pairs[0]
+    return render_editor_data(before, after if after_path else None, pairs, filenames, selected_reference)
 
 
-def render_editor_data(before, after, pairs, filenames=None):
+def render_editor_data(before, after, pairs, filenames=None, selected_reference=None):
     app_dir = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
     models = load_models(app_dir / 'models', before['Objects'])
     payload = json.dumps({'before': before, 'after': after,
                           'pairs': pairs, 'models': models,
-                          'filenames': filenames or {'before': '', 'after': ''}},
+                          'filenames': filenames or {'before': '', 'after': ''},
+                          'selectedReference': selected_reference},
                          allow_nan=False).replace('<', '\\u003c').replace('&', '\\u0026')
     template_path = Path(__file__).with_name('nms_base_editor.html')
     try:

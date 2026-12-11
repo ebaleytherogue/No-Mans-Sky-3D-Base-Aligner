@@ -14,12 +14,14 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSizePolicy,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QInputDialog, QSizePolicy,
     QRadioButton, QVBoxLayout,
 )
 
 from nms_base_align import read_base, validate_base_data
-from nms_base_align_3d import AlignmentError, reference_pairs, render_editor_data
+from nms_base_align_3d import (
+    AlignmentError, changed_reference_pairs, reference_pairs, render_editor_data,
+)
 
 
 VIEWER = QUrl("aligner://viewer/index.html")
@@ -240,15 +242,49 @@ class AlignerWindow(QMainWindow):
             if after_base is None:
                 return
         try:
+            selected_reference = None
             if after_base is None:
                 html = render_editor_data(
                     before_base, None, reference_pairs(before_base, before_base),
                     {"before": before_label, "after": ""},
                 )
             else:
+                candidates = reference_pairs(before_base, after_base)
+                moved = changed_reference_pairs(before_base, after_base)
+                if moved and len(candidates) > 1:
+                    choices = [
+                        f"{before_base['Objects'][i]['ObjectID']} - Before #{i} -> After #{j}"
+                        for i, j in candidates
+                    ]
+                    repeated_ids = {
+                        before_base["Objects"][i]["ObjectID"]
+                        for i, _ in candidates
+                        if sum(1 for candidate_i, _ in candidates
+                               if before_base["Objects"][candidate_i]["ObjectID"]
+                               == before_base["Objects"][i]["ObjectID"]) > 1
+                    }
+                    prompt = (
+                        "More than one object has changed between the two base files. "
+                        "Please select the one item to use for the ‘Measured Alignment’ function.\n\n"
+                        "The other changes will not contribute separate measured movements."
+                    )
+                    if repeated_ids:
+                        prompt += "\n\nRepeated ObjectIDs are paired by nearest position; review the Before and After indices."
+                    choice, accepted = QInputDialog.getItem(
+                        self,
+                        "Choose Measured Alignment Reference",
+                        prompt,
+                        choices,
+                        0,
+                        False,
+                    )
+                    if not accepted:
+                        return
+                    selected_reference = candidates[choices.index(choice)]
                 html = render_editor_data(
-                    before_base, after_base, reference_pairs(before_base, after_base),
+                    before_base, after_base, candidates,
                     {"before": before_label, "after": Path(after).name},
+                    selected_reference=selected_reference,
                 )
         except (AlignmentError, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Cannot open base", str(exc))

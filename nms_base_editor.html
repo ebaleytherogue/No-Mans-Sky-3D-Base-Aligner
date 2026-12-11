@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NMS Base — 3D alignment editor</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101820;color:#e6edf5;font:15px system-ui}main{display:grid;grid-template-columns:340px 1fr;height:100vh}aside{padding:22px;overflow:auto;background:#182430}h1{font-size:23px;margin:0 0 14px}p{line-height:1.5;color:#bbcbd9}label{display:block;margin:12px 0}button,select,input{font:inherit;color:inherit;background:#273b4b;border:1px solid #698091;border-radius:5px;padding:8px;max-width:100%}button{cursor:pointer;margin:4px 0}button.primary{background:#245b8b;width:100%}select{width:100%}input[type=number]{width:86px}.row{display:flex;gap:6px;align-items:center}canvas{width:100%;height:100%;display:block;touch-action:none}section{position:relative;min-width:0;min-height:0}.legend,.filenames{position:absolute;top:12px;pointer-events:none;background:#101820dd;padding:10px;border-radius:6px}.legend{left:16px}.filenames{right:16px;max-width:48%;text-align:right;white-space:pre-line;overflow-wrap:anywhere}#status{white-space:pre-line}small{color:#b2c4d3}button:disabled{opacity:.4;cursor:default}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}section{height:65vh}aside{overflow:visible}}
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#e6edf5;font:15px system-ui}main{display:grid;grid-template-columns:340px 1fr;height:100vh}aside{padding:22px;overflow:auto;background:#182430}h1{font-size:23px;margin:0 0 14px}p{line-height:1.5;color:#bbcbd9}label{display:block;margin:12px 0}button,select,input{font:inherit;color:inherit;background:#273b4b;border:1px solid #698091;border-radius:5px;padding:8px;max-width:100%}button{cursor:pointer;margin:4px 0}button.primary{background:#245b8b;width:100%}select{width:100%}input[type=number]{width:86px}.row{display:flex;gap:6px;align-items:center}canvas{width:100%;height:100%;display:block;touch-action:none}section{position:relative;min-width:0;min-height:0}.legend,.filenames{position:absolute;top:12px;pointer-events:none;background:#101820dd;padding:10px;border-radius:6px}.legend{left:16px}.filenames{right:16px;max-width:48%;text-align:right;white-space:pre-line;overflow-wrap:anywhere}#status{white-space:pre-line}small{color:#b2c4d3}button:disabled{opacity:.4;cursor:default}dialog{background:#182430;color:#e6edf5;border:1px solid #698091;border-radius:8px;width:min(620px,90vw)}dialog::backdrop{background:#0009}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}section{height:65vh}aside{overflow:visible}}
 </style>
 <main><aside><h1>Align your base</h1><p>Adjust one export manually, or add an After export to follow a corrected part. The Base Computer stays fixed.</p>
 <label>Add After file <input id="afterFile" type="file" accept=".nmsbase,.json"></label>
@@ -16,6 +16,12 @@
 <dialog id="movementWarning" aria-labelledby="movementWarningText">
 <p id="movementWarningText"></p>
 <form method="dialog"><button autofocus>Cancel</button> <button id="moveAnyway" type="button">Move anyway</button></form>
+</dialog>
+<dialog id="changedReferenceDialog" aria-labelledby="changedReferenceText">
+<p id="changedReferenceText">More than one object has changed between the two base files. Please select the one item to use for the Measured Alignment function. The other changes will not contribute separate measured movements.</p>
+<label>Changed objects <select id="changedReferenceList" size="8"></select></label>
+<small id="repeatedObjectNote" hidden>Repeated ObjectIDs are paired by nearest position; review the Before and After indices.</small>
+<form method="dialog"><button id="cancelChangedReference" value="cancel">Cancel</button> <button id="acceptChangedReference" type="button" class="primary">Use selected item</button></form>
 </dialog>
 <fieldset id="alignmentScope"><legend>Alignment scope</legend>
 <small id="scopeHint">Enable Selective Alignment to limit movement to selected pieces.</small>
@@ -217,10 +223,13 @@ function connectOutput(output){
  o.Up=unit(perp).map(x=>x*Math.hypot(...u));
  });return output;
 }
-const EPS=1e-6, geometry=['Position','Up','At'];
+const EPS=1e-6, POSITION_EPS=0.001, BASE_POSITION_EPS=0.01, ANGLE_EPS=0.001, SCALE_REL_EPS=1e-5, geometry=['Position','Up','At'];
 let detection, calibrationIndex=null, appliedOptions=null;
 const near=(a,b)=>a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<=EPS);
-const sameGeometry=(a,b)=>a.ObjectID===b.ObjectID&&geometry.every(k=>near(a[k],b[k]));
+const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+const scaleNear=(a,b)=>Math.abs(dot(a,a)-dot(b,b))<=Math.max(1e-8,SCALE_REL_EPS*dot(a,a));
+const orientationNear=(a,b)=>{const na=Math.hypot(...a),nb=Math.hypot(...b);if(na<1e-9||nb<1e-9)return na===nb;if(!scaleNear(a,b))return false;return Math.acos(Math.max(-1,Math.min(1,dot(a,b)/(na*nb))))*180/Math.PI<=ANGLE_EPS};
+const sameGeometry=(a,b)=>a.ObjectID===b.ObjectID&&distance(a.Position,b.Position)<=POSITION_EPS&&orientationNear(a.Up,b.Up)&&orientationNear(a.At,b.At);
 function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));return x}
 const stable=x=>JSON.stringify(canonical(x));
 function nonGeometry(o){return Object.fromEntries(Object.entries(o).filter(([k])=>!geometry.includes(k)))}
@@ -228,27 +237,36 @@ function validateBase(base){
  if(!base||!Array.isArray(base.Objects)||base.Objects.filter(o=>o.ObjectID===FLAG).length!==1)throw Error('Choose an NMSE base export with exactly one Base Computer.');
  base.Objects.forEach(o=>{if(typeof o.ObjectID!=='string'||geometry.some(k=>!Array.isArray(o[k])||o[k].length!==3||!o[k].every(Number.isFinite)))throw Error('Invalid object geometry in base file.')});
 }
-function analyze(before,after){
- validateBase(before);if(!after)return {message:'Manual editing. Load Before and After exports to align using a corrected reference.',map:before.Objects.map((_,i)=>i),reference:null};
+function analyze(before,after,selectedReference=null){
+ validateBase(before);if(!after)return {message:'Manual editing. Load Before and After exports to align using a corrected reference.',map:before.Objects.map((_,i)=>i),reference:null,changedCandidates:[]};
  validateBase(after);
- for(const k of ['GalacticAddress','Position','Forward'])if(stable(before[k])!==stable(after[k]))throw Error('Base identity changed: '+k);
+ for(const k of ['Position','Forward'])for(const base of [before,after])if(!Array.isArray(base[k])||base[k].length!==3||!base[k].every(Number.isFinite))throw Error('Base identity field '+k+' is missing or invalid.');
+ if(stable(before.GalacticAddress)!==stable(after.GalacticAddress))throw Error('Base identity field GalacticAddress changed between exports.');
+ if(distance(before.Position,after.Position)>BASE_POSITION_EPS)throw Error('Base identity field Position changed beyond the 0.01-unit tolerance.');
+ if(!orientationNear(before.Forward,after.Forward))throw Error('Base identity field Forward changed beyond the 0.001-degree tolerance.');
  const flagA=before.Objects.find(o=>o.ObjectID===FLAG),flagB=after.Objects.find(o=>o.ObjectID===FLAG);
  if(!sameGeometry(flagA,flagB)||stable(nonGeometry(flagA))!==stable(nonGeometry(flagB)))throw Error('The Base Computer changed. Leave it untouched.');
- const ids=b=>b.Objects.filter(o=>!isWiring(o)).map(o=>o.ObjectID).sort();if(JSON.stringify(ids(before))!==JSON.stringify(ids(after)))throw Error('Parts were added or deleted. Move one existing part only.');
+ const ids=b=>b.Objects.filter(o=>!isWiring(o)).map(o=>o.ObjectID).sort();if(JSON.stringify(ids(before))!==JSON.stringify(ids(after)))throw Error('Parts were added or deleted. Move existing parts only.');
  const wireCountChanged=before.Objects.filter(isWiring).length!==after.Objects.filter(isWiring).length;
  const left=new Set(after.Objects.map((_,i)=>i)),map=before.Objects.map(()=>null);
  before.Objects.forEach((a,i)=>{const j=[...left].find(j=>sameGeometry(a,after.Objects[j]));if(j!==undefined){map[i]=j;left.delete(j)}});
  // Ignore changed wire geometry for reference detection; retain a complete map.
  before.Objects.forEach((a,i)=>{if(map[i]!==null||!isWiring(a))return;const j=[...left].find(j=>a.ObjectID===after.Objects[j].ObjectID);if(j!==undefined){map[i]=j;left.delete(j)}});
  for(const j of left)if(isWiring(after.Objects[j]))left.delete(j);
- const changed=map.map((j,i)=>j===null&&!isWiring(before.Objects[i])?i:null).filter(i=>i!==null);
- if(changed.length>1)throw Error('Multiple parts have meaningful geometric changes; the corrected reference is ambiguous. Adjust only one part.');
- let reference=null;if(changed.length===1){const i=changed[0],j=[...left][0];if(before.Objects[i].ObjectID!==after.Objects[j].ObjectID)throw Error('Cannot match the corrected reference.');
- const a=before.Objects[i],b=after.Objects[j];for(const k of ['Up','At'])if(Math.abs(dot(a[k],a[k])-dot(b[k],b[k]))>Math.max(1e-8,1e-5*dot(a[k],a[k])))throw Error('Reference scale changed. Move and rotate without resizing.');
- for(const o of [a,b]){if(Math.abs(dot(unit(o.Up),unit(o.At)))>1e-4)throw Error('Reference Up and At must be perpendicular.');frame(o)}
- map[i]=j;reference=i;}
- const other=map.reduce((n,j,i)=>n+(j!==null&&stable(nonGeometry(before.Objects[i]))!==stable(nonGeometry(after.Objects[j]))?1:0),0);
- return {map,reference,message:(reference===null?'No meaningful reference change. Manual editing available.':'Detected corrected reference: '+before.Objects[reference].ObjectID+' · #'+reference)+(other?' Unrelated properties changed on '+other+' part(s); After properties will be retained.':'')+(wireCountChanged?' Wire count changed; original Before wiring is preserved.':'')};
+ const unmatched=map.map((j,i)=>j===null&&!isWiring(before.Objects[i])?i:null).filter(i=>i!==null),changedCandidates=[];
+ const objectIDs=[...new Set(unmatched.map(i=>before.Objects[i].ObjectID))].sort();
+ for(const id of objectIDs){const oldGroup=unmatched.filter(i=>before.Objects[i].ObjectID===id),newGroup=[...left].filter(j=>!isWiring(after.Objects[j])&&after.Objects[j].ObjectID===id);
+  if(oldGroup.length!==newGroup.length)throw Error('Parts were added or deleted. Move existing parts only.');
+  const edges=oldGroup.flatMap(i=>newGroup.map(j=>[distance(before.Objects[i].Position,after.Objects[j].Position),i,j])).sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]),usedOld=new Set(),usedNew=new Set();
+  for(const [,i,j] of edges){if(usedOld.has(i)||usedNew.has(j))continue;usedOld.add(i);usedNew.add(j);changedCandidates.push([i,j])}
+  if(usedOld.size!==oldGroup.length)throw Error('Could not match changed '+id+' objects between exports.');for(const j of usedNew)left.delete(j);
+ }
+ const validCandidates=[];for(const [i,j] of changedCandidates){const a=before.Objects[i],b=after.Objects[j];try{for(const k of ['Up','At'])if(!scaleNear(a[k],b[k]))throw Error('Reference scale changed. Move and rotate without resizing.');for(const o of [a,b]){if(Math.abs(dot(unit(o.Up),unit(o.At)))>1e-4)throw Error('Reference Up and At must be perpendicular.');frame(o)}validCandidates.push([i,j])}catch(e){if(changedCandidates.length===1)throw e}}
+ if(changedCandidates.length&&!validCandidates.length)throw Error('No changed object has a usable orientation and unchanged scale for Measured Alignment.');
+ if(selectedReference&&!validCandidates.some(([i,j])=>i===selectedReference[0]&&j===selectedReference[1]))throw Error('The selected Measured Alignment reference is no longer available.');
+ let reference=null;if(validCandidates.length===1){const [i,j]=validCandidates[0];map[i]=j;reference=i}else if(validCandidates.length>1&&selectedReference){const [i,j]=selectedReference;map[i]=j;reference=i}
+ const other=map.reduce((n,j,i)=>n+(j!==null&&stable(nonGeometry(before.Objects[i]))!==stable(nonGeometry(after.Objects[j]))?1:0),0),movedMessage=validCandidates.length>1?' '+(validCandidates.length-1)+' other moved object(s) will not contribute separate measured movements.':'';
+ return {map,reference,changedCandidates:validCandidates,message:(reference===null?(validCandidates.length>1?'Choose one changed object for Measured Alignment.':'No meaningful reference change. Manual editing available.'):'Detected corrected reference: '+before.Objects[reference].ObjectID+' #'+reference)+movedMessage+(other?' Unrelated properties changed on '+other+' part(s); After properties will be retained.':'')+(wireCountChanged?' Wire count changed; original Before wiring is preserved.':'')};
 }
 function pair(){return DATA.pairs[selected]}
 function choose(){const [i]=pair();$('reference').value=String(selected);$('referenceInfo').textContent='Manual pivot: '+DATA.before.Objects[i].ObjectID+' · #'+i+'. Changing the pivot preserves the proposed layout.';updateControls()}
@@ -276,18 +294,35 @@ function rawBaseline(){
 }
 function makeBaseline(){
  baseline=rawBaseline();if(applied&&calibrationIndex!==null){const i=calibrationIndex,a=DATA.before.Objects[i],b=DATA.after.Objects[detection.map[i]],o=appliedOptions;
- const r=o.rotate&&!['Up','At'].every(k=>near(a[k],b[k]))?rotation(a,b):null;
+  const r=o.rotate&&!['Up','At'].every(k=>orientationNear(a[k],b[k]))?rotation(a,b):null;
  const delta=sub(b.Position,a.Position).map((v,k)=>o.axes[k]?v:0);
  baseline.Objects.forEach((part,k)=>{if(!movable(k)||(scope&&isWiring(part)))return;if(k===i){baseline.Objects[k]=clone(b);return;}if(r){part.Position=add(mv(r,sub(part.Position,a.Position)),a.Position);part.Up=mv(r,part.Up);part.At=mv(r,part.At)}if(delta.some(v=>v!==0))part.Position=add(part.Position,delta)});
  }pivot=[...baseline.Objects[pair()[0]].Position];choose();
 }
-function initialize(after,initial=false){
- const next=analyze(DATA.before,after),preferred=initial?DATA.pairs?.[0]?.[0]:null;if(!initial)remember();
+function chooseChangedReference(candidates,before){
+ const dialog=$('changedReferenceDialog'),list=$('changedReferenceList');list.replaceChildren();
+ candidates.forEach(([i,j],n)=>{const option=document.createElement('option');option.value=String(n);option.textContent=before.Objects[i].ObjectID+' - Before #'+i+' -> After #'+j;list.append(option)});list.selectedIndex=0;
+ const counts=new Map();candidates.forEach(([i])=>{const id=before.Objects[i].ObjectID;counts.set(id,(counts.get(id)||0)+1)});$('repeatedObjectNote').hidden=!([...counts.values()].some(n=>n>1));
+ return new Promise(resolve=>{let settled=false;const finish=value=>{if(settled)return;settled=true;dialog.close();resolve(value)};
+  $('acceptChangedReference').onclick=()=>{const n=Number(list.value);finish(Number.isInteger(n)&&candidates[n]?candidates[n]:null)};
+  dialog.addEventListener('close',()=>{if(!settled){settled=true;resolve(null)}},{once:true});dialog.showModal();
+ });
+}
+async function initialize(after,initial=false,selectedReference=null){
+ const choice=selectedReference||(initial?DATA.selectedReference:null);
+ let next=analyze(DATA.before,after,choice);
+ if(after&&next.changedCandidates.length>1&&next.reference===null){
+  const selected=await chooseChangedReference(next.changedCandidates,DATA.before);
+  if(!selected){if(initial){await initialize(null,true);detection.message+=' Measured Alignment selection was canceled; opened the Before file for manual editing.';updateControls()}else $('calibrationInfo').textContent='Selection canceled. The After file was not loaded.';return false}
+  next=analyze(DATA.before,after,selected);
+ }
+ const preferred=initial?DATA.pairs?.[0]?.[0]:null;if(!initial)remember();
  const previous=initial?null:{values:values(),pivot:[...pivot],baseline:clone(baseline)};DATA.after=after;detection=next;calibrationIndex=next.reference;
  DATA.pairs=DATA.before.Objects.map((o,i)=>[i,i]).filter(([i])=>{if(DATA.before.Objects[i].ObjectID===FLAG||isWiring(DATA.before.Objects[i]))return false;try{frame(DATA.before.Objects[i]);return true}catch{return false}});
  if(!DATA.pairs.length)throw Error('No part has a usable orientation for a manual pivot.');
  const target=calibrationIndex??preferred??DATA.pairs[0][0];selected=Math.max(0,DATA.pairs.findIndex(([i])=>i===target));applied=false;appliedOptions=null;populate();
- if(previous){baseline=rawBaseline();baseline.Objects.forEach((o,i)=>geometry.forEach(k=>o[k]=clone(previous.baseline.Objects[i][k])));pivot=[...baseline.Objects[pair()[0]].Position];const r=previous.values.slice(0,3),t=add(previous.values.slice(3),sub(sub(previous.pivot,euler(previous.pivot,r)),sub(pivot,euler(pivot,r))));setValues([...r,...t]);choose()}else makeBaseline();
+  if(previous){baseline=rawBaseline();baseline.Objects.forEach((o,i)=>geometry.forEach(k=>o[k]=clone(previous.baseline.Objects[i][k])));pivot=[...baseline.Objects[pair()[0]].Position];const r=previous.values.slice(0,3),t=add(previous.values.slice(3),sub(sub(previous.pivot,euler(previous.pivot,r)),sub(pivot,euler(pivot,r))));setValues([...r,...t]);choose()}else makeBaseline();
+ return true;
 }
 function euler(v,r){let [x,y,z]=v;let [a,b,c]=r.map(d=>d*Math.PI/180);[y,z]=[y*Math.cos(a)-z*Math.sin(a),y*Math.sin(a)+z*Math.cos(a)];[x,z]=[x*Math.cos(b)+z*Math.sin(b),-x*Math.sin(b)+z*Math.cos(b)];return [x*Math.cos(c)-y*Math.sin(c),x*Math.sin(c)+y*Math.cos(c),z]}
 function result(){const v=needsMovementScope()?[0,0,0,0,0,0]:values();if(!v.every(Number.isFinite))throw Error('Enter finite numbers in every adjustment field.');const output=clone(baseline),r=v.slice(0,3),t=v.slice(3);if(v.every(x=>x===0)){if(DATA.after&&scope)return connectOutput(output);connectionReport={internal:0,crossing:0,fixed:0,unresolved:0};return output;}output.Objects.forEach((o,i)=>{if(!movable(i)||(selectiveMovement()&&isWiring(o)))return;o.Position=add(add(euler(sub(o.Position,pivot),r),pivot),t);o.Up=euler(o.Up,r);o.At=euler(o.At,r)});return selectiveMovement()?connectOutput(output):output}
@@ -477,7 +512,7 @@ function select(index){if(index===selected)return;remember();const old=[...pivot
 if(!DATA)throw Error('Generate an editor using one base export, optionally followed by an After export.');
 $('reference').onchange=()=>select(Number($('reference').value));
 $('apply').onclick=()=>{if(!DATA.after){applyManualMovement();return}if(calibrationIndex===null)return;const o=options();if(applied&&JSON.stringify(o)===JSON.stringify(appliedOptions))return;remember();const old=[...pivot],v=values();applied=true;appliedOptions=o;makeBaseline();const r=v.slice(0,3),t=add(v.slice(3),sub(sub(old,euler(old,r)),sub(pivot,euler(pivot,r))));setValues([...r,...t]);draw()};
-$('afterFile').onchange=async()=>{try{const file=$('afterFile').files[0];if(!file)return;const after=JSON.parse((await file.text()).replace(/^\uFEFF/,''));initialize(after);DATA.filenames=DATA.filenames||{};DATA.filenames.after=file.name;updateFilenames();bindings={};buildConnections();draw()}catch(e){$('calibrationInfo').textContent=e.message}finally{$('afterFile').value=''}};
+ $('afterFile').onchange=async()=>{try{const file=$('afterFile').files[0];if(!file)return;const after=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(!await initialize(after))return;DATA.filenames=DATA.filenames||{};DATA.filenames.after=file.name;updateFilenames();bindings={};buildConnections();draw()}catch(e){$('calibrationInfo').textContent=e.message}finally{$('afterFile').value=''}};
 ['mx','my','mz','measuredRotation'].forEach(id=>$(id).onchange=draw);
 fields.forEach(id=>{$(id).oninput=()=>{remember({...snapshot(),values:[...lastValues]});draw()}});
 function restore(s){
@@ -618,8 +653,8 @@ $('partQuery').value='';
   const part=groundPart(result());
   if(part&&Number.isFinite(part.Position[1]))setGroundY(part.Position[1]);
  };
-window.addEventListener('resize',draw);updateFilenames();initialize(DATA.after,true);buildConnections();fit();
-const openingCamera=clone(camera);
+let openingCamera=clone(camera);
+window.addEventListener('resize',draw);updateFilenames();(async()=>{await initialize(DATA.after,true,DATA.selectedReference);buildConnections();fit();openingCamera=clone(camera)})();
 $('resetView').onclick=()=>{
  camera=clone(openingCamera);
  draw();
