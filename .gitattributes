@@ -1,2 +1,9 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Identify the languages used by the tracked source and build scripts.
+*.py linguist-language=Python
+*.html linguist-language=HTML
+*.cjs linguist-language=JavaScript
+*.ps1 linguist-language=PowerShell
+*.bat linguist-language=Batchfile
