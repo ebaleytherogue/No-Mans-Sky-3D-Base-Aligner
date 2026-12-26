@@ -32,7 +32,7 @@ python -m pip install "PySide6==6.10.2"
 python aligner_desktop.py
 ```
 
-If the desktop dependencies are unavailable, use the browser editor. The generator uses only the standard library. Keep `nms_base_align.py`, `nms_base_align_3d.py`, and `nms_base_editor.html` together. Optional meshes go in `models/` beside the scripts. Use a fresh HTML output name.
+If the desktop dependencies are unavailable, use the browser editor. The generator uses only the standard library. Keep `nms_base_align.py`, `nms_base_align_3d.py`, and `nms_base_editor.html` together. Optional meshes go in `models/` beside the scripts by default, or specify `--models-folder "/path/to/shared/models"` when generating HTML. The generated HTML embeds meshes and remains offline. The desktop Preferences also accepts a custom model folder. Use a fresh HTML output name.
 
 ```bash
 python nms_base_align_3d.py Before.nmsbase -o preview.html
@@ -74,7 +74,7 @@ python -m pip install "PySide6==6.10.2"
 python aligner_desktop.py
 ```
 
-If the desktop dependencies are unavailable, use the browser editor. The generator uses only the standard library. Keep `nms_base_align.py`, `nms_base_align_3d.py`, and `nms_base_editor.html` together. Optional meshes go in `models/` beside the scripts. Use a fresh HTML output name.
+If the desktop dependencies are unavailable, use the browser editor. The generator uses only the standard library. Keep `nms_base_align.py`, `nms_base_align_3d.py`, and `nms_base_editor.html` together. Optional meshes go in `models/` beside the scripts by default, or specify `--models-folder "/path/to/shared/models"` when generating HTML. The generated HTML embeds meshes and remains offline. The desktop Preferences also accepts a custom model folder. Use a fresh HTML output name.
 
 ```bash
 python nms_base_align_3d.py Before.nmsbase -o preview.html

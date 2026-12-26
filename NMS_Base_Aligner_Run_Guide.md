@@ -10,6 +10,8 @@ Back up your game save before starting. Retain original exports and the save unt
 
 Exports, generated HTML, and downloaded exports contain ownership identifiers and other base data. Keep them private and do not commit them to a public repository. The browser editor works offline; nothing is uploaded.
 
+Optional 3D meshes are display-only. In the Windows application, configure **File > Preferences > 3D object models location** with the folder containing `manifest.json`, or leave it blank to use the default folder beside the application. The same library can be used by the Base Replicator. A folder change takes effect when opening a new base or Before/After pair. For standalone HTML generation, add `--models-folder "G:\NMS\Shared Models"` to the 3D command to override the default script-relative folder. The resulting HTML embeds the meshes and works offline; invalid or unavailable libraries do not prevent alignment. See [How to activate models](How_to_activate_models.md).
+
 ## Transfer between bases
 
 Copy construction from one owned base to another while preserving the destination's identity and location. This mode corrects rotation in the local X-Z plane and translation, including height. Use 3D repair for an existing base that needs tilt correction.

@@ -8,7 +8,9 @@ In either mode, **Ground Reference** starts at the Base Computer's local Y = 0. 
 
 The viewer opens with **Drag action** set to **Orbit camera**. The **Alignment scope** controls remain available in single-file mode; when Selective Alignment is enabled, applying movement moves only the selected construction pieces. The independent **Hide electrical and supply connections** and **Hide electrical logic objects** controls can reduce visual clutter without deleting any objects. If a rectangle or circle selection contains hidden logic devices, the viewer offers to include them before applying movement or exporting (including **File > Save adjusted base**). Choose Yes to include the devices, No to move only selected pieces, or Cancel to return to the editor. Connections still follow their attached sockets. Whole-base movement includes hidden objects automatically, with the Base Computer fixed. See the [Run Guide](NMS_Base_Aligner_Run_Guide.md#selective-alignment) for selection behavior and [viewer controls](NMS_Base_Aligner_Run_Guide.md#browser-controls-and-export) for other controls.
 
-For optional meshes, put a compatible `models` folder next to the EXE. See [How to activate models](How_to_activate_models.md).
+For optional meshes, set **3D object models location** in **File > Preferences** to the directory containing a compatible `manifest.json`. You can select the same folder in the No Man's Sky Base Replicator; neither application modifies the library or requires the other. The preference is saved between sessions independently of **Remember browsed locations**. Clear it to restore discovery of the `models` folder beside the EXE.
+
+Preferences reports whether a compatible manifest was detected. If a configured folder becomes unavailable or invalid, the viewer opens in Points mode with a warning rather than using another library. Open a new base or Before/After pair to apply changes to the preference without disturbing an active edit. Switch **Display** to **Shapes** when usable meshes exist; parts without meshes remain points. See [How to activate models](How_to_activate_models.md).
 
 ## Build the prototype
 

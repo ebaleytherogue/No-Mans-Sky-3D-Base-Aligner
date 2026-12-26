@@ -578,7 +578,11 @@ function applyManualMovement(prior=null){
 $('undo').onclick=()=>{if(history.length){redoHistory.push(snapshot());restore(history.pop())}};
 $('redo').onclick=()=>{if(redoHistory.length){history.push(snapshot());restore(redoHistory.pop())}};
 $('reset').onclick=()=>{remember();applied=false;appliedOptions=null;setValues([0,0,0,0,0,0]);makeBaseline();if(!DATA.after){bindings={};buildConnections()}draw()};
-if(DATA.models&&Object.keys(DATA.models).length)$('shapesMode').disabled=false;
+// The library can be valid but have no renderable matches for this base.
+$('shapesMode').disabled=!DATA.before.Objects.some(o=>{
+ if(isWiring(o)||!DATA.models||!Object.hasOwn(DATA.models,partType(o)))return false;
+ try{return frame(o).every(v=>v.every(Number.isFinite))}catch{return false}
+});
 ['original','proposed','mode','axis','display'].forEach(id=>$(id).onchange=draw);
 $('fit').onclick=fit;['top','front','side'].forEach((id,i)=>$(id).onclick=()=>{camera.yaw=[0,0,Math.PI/2][i];camera.pitch=[Math.PI/2,0,0][i];draw()});
 canvas.oncontextmenu=e=>e.preventDefault();

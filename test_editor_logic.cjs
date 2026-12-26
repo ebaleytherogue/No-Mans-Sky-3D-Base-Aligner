@@ -2,15 +2,31 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const template=fs.readFileSync(path.join(__dirname,'nms_base_editor.html'),'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
 const part=(id,p)=>({ObjectID:id,Position:p,Up:[0,2,0],At:[0,0,3],UserData:{keep:42}});
 const fixture=()=>({Owner:{UID:'synthetic'},Position:[1,2,3],Forward:[0,0,1],GalacticAddress:'test',Objects:[part('^BASE_FLAG',[0,0,0]),part('^FLOOR',[2,3,4]),part('^FLOOR',[8,9,10]),part('^OTHER',[-2,0,4])]});
-async function load(before=fixture(),after=null){const els={},ctx=new Proxy({},{get:()=>()=>{}});let blob;
+async function load(before=fixture(),after=null,models={}){const els={},ctx=new Proxy({},{get:()=>()=>{}});let blob;
  const el=id=>els[id]??={value:['mode'].includes(id)?'orbit':0,checked:true,disabled:false,options:[],showModal(){this.open=true},close(){this.open=false;this.onclose?.();const listener=this.closeListener;this.closeListener=null;listener?.()},addEventListener(type,listener){if(type==='close')this.closeListener=listener},append(o){this.options.push(o)},replaceChildren(){this.options=[]},clientWidth:900,clientHeight:700,getContext:()=>ctx};
  const s={document:{getElementById:el,createElement:()=>({click(){},append(){}})},window:{devicePixelRatio:1,addEventListener(){}},Blob,URL:{createObjectURL(b){blob=b;return 'test'},revokeObjectURL(){}},setTimeout(){},console};vm.createContext(s);
- vm.runInContext(template.replace('/*BASE_DATA*/null',JSON.stringify({before,after})).replace('(async()=>{await initialize(DATA.after','globalThis.editorReady=(async()=>{await initialize(DATA.after'),s);
+ vm.runInContext(template.replace('/*BASE_DATA*/null',JSON.stringify({before,after,models})).replace('(async()=>{await initialize(DATA.after','globalThis.editorReady=(async()=>{await initialize(DATA.after'),s);
  const editor={e:expr=>vm.runInContext(expr,s),els,getBlob:()=>blob};
  if(els.changedReferenceDialog?.open){els.changedReferenceList.value='0';els.acceptChangedReference.onclick()}
  await s.editorReady;return editor;}
 const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(a)){assert.equal(a.length,b.length);a.forEach((v,i)=>near(v,b[i]))}else assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`)};
 (async()=>{
+ const mesh={vertices:[[0,0,0],[1,0,0],[0,1,0]],indices:[0,1,2]};
+ for(const paired of [false,true]){
+  const source=fixture(), corrected=paired?structuredClone(source):null;
+  if(corrected)corrected.Objects[1].Position[0]+=5;
+  const points=await load(source,corrected),shapes=await load(source,corrected,{FLOOR:mesh});
+  assert.equal(points.els.shapesMode.disabled,true);
+  assert.equal(shapes.els.shapesMode.disabled,false);
+  assert.equal((await load(source,corrected,{UNMATCHED:mesh})).els.shapesMode.disabled,true);
+  shapes.e("$('display').value='shapes';draw()");
+  assert.ok(shapes.e("(()=>{let faces=[];appendModelFaces(faces,DATA.before.Objects[1],'#fff');return faces.length})()")>0);
+  assert.equal(shapes.e("(()=>{let faces=[];appendModelFaces(faces,DATA.before.Objects[3],'#fff');return faces.length})()"),0);
+  assert.ok(shapes.e('points.some(p=>p.i===3)'), 'Unmatched objects retain their point markers');
+  for(const editor of [points,shapes])editor.e("$('tx').value=2;draw();$('apply').onclick();$('download').onclick()");
+  assert.deepEqual(JSON.parse(await points.getBlob().text()),JSON.parse(await shapes.getBlob().text()));
+ }
+ console.log('Model display checks passed: no matches, partial coverage, single/paired exports independent of meshes.');
  for(const mode of ['different','missing','empty','null','missing_after']){
   const before=fixture(),after=structuredClone(before);after.Objects[1].Position[0]+=5;
   if(mode==='different')after.Owner={LID:'other',UID:'other',PTK:'other',USN:'other',TS:123,Extra:{keep:[1,2]}};

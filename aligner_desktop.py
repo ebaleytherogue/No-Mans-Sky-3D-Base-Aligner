@@ -21,11 +21,29 @@ from PySide6.QtWidgets import (
 from nms_base_align import read_base, validate_base_data
 from nms_base_align_3d import (
     AlignmentError, changed_reference_pairs, reference_pairs, render_editor_data,
+    default_models_folder, model_folder_valid,
 )
 
 
 VIEWER = QUrl("aligner://viewer/index.html")
 BASE_FILTER = "NMSE base exports (*.nmsbase *.json);;All files (*)"
+MODELS_PREFERENCE = "preferences/3d_object_models_location"
+
+
+def normalize_model_folder(folder):
+    folder = folder.strip()
+    return os.path.normpath(folder) if folder else ""
+
+
+def model_preference_status(folder):
+    folder = normalize_model_folder(folder)
+    if folder:
+        if model_folder_valid(folder):
+            return "Compatible manifest detected; individual meshes are checked when opening a base."
+        return "No compatible manifest detected. The viewer will use Points mode."
+    if model_folder_valid(default_models_folder()):
+        return "Using the default models folder beside the application; compatible manifest detected."
+    return "Default models folder has no compatible manifest. The viewer will use Points mode."
 
 
 class ViewerRequests(QWebEngineUrlRequestInterceptor):
@@ -133,11 +151,11 @@ class AlignerWindow(QMainWindow):
             self.settings.setValue("window/y", self.y())
         super().closeEvent(event)
 
-    def choose_folder(self, field, title):
+    def choose_folder(self, field, title, normalize=lambda value: value):
         start = field.text().strip()
         folder = QFileDialog.getExistingDirectory(self, title, start if Path(start).is_dir() else "")
         if folder:
-            field.setText(folder)
+            field.setText(normalize(folder))
 
     def show_preferences(self):
         dialog = QDialog(self)
@@ -150,15 +168,17 @@ class AlignerWindow(QMainWindow):
         read_location = QLineEdit(self.folder_preference("preferences/base_files_location", "folders/open"), dialog)
         export_location = QLineEdit(self.folder_preference("preferences/adjusted_base_location", "folders/save"), dialog)
         gamesave_location = QLineEdit(self.folder_preference("preferences/gamesave_files_location"), dialog)
+        models_location = QLineEdit(normalize_model_folder(self.folder_preference(MODELS_PREFERENCE)), dialog)
+        models_location.setObjectName("modelsLocation")
 
-        def folder_row(label, field, title):
+        def folder_row(label, field, title, normalize=lambda value: value):
             field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             field.setToolTip(field.text())
             field.textChanged.connect(field.setToolTip)
             row = QHBoxLayout()
             row.addWidget(field, 1)
             browse = QPushButton("Browse…", dialog)
-            browse.clicked.connect(lambda: self.choose_folder(field, title))
+            browse.clicked.connect(lambda: self.choose_folder(field, title, normalize))
             row.addWidget(browse)
             layout.addWidget(QLabel(label, dialog))
             layout.addLayout(row)
@@ -166,6 +186,21 @@ class AlignerWindow(QMainWindow):
         folder_row("Base files location (To Read)", read_location, "Choose base files folder")
         folder_row("Adjusted Base files location (To Export)", export_location, "Choose adjusted base folder")
         folder_row("Gamesave files location", gamesave_location, "Choose gamesave files folder")
+        # Model selection is independent of the remember-browsed-locations option.
+        folder_row("3D object models location", models_location, "Choose 3D object models folder",
+                   normalize_model_folder)
+        models_status = QLabel(dialog)
+        models_status.setObjectName("modelsStatus")
+        models_status.setWordWrap(True)
+        models_location.textChanged.connect(lambda value: models_status.setText(model_preference_status(value)))
+        models_location.editingFinished.connect(
+            lambda: models_location.setText(normalize_model_folder(models_location.text())))
+        models_status.setText(model_preference_status(models_location.text()))
+        layout.addWidget(models_status)
+        models_help = QLabel("Clear this field to use the default folder beside the application. "
+                             "Changes apply when opening a base.", dialog)
+        models_help.setWordWrap(True)
+        layout.addWidget(models_help)
         remember_browsed = QCheckBox("Remember browsed locations", dialog)
         remember_browsed.setChecked(self.remember_browsed_locations())
         layout.addWidget(remember_browsed)
@@ -179,11 +214,12 @@ class AlignerWindow(QMainWindow):
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
-        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 450)
+        dialog.resize(min(980, max(min(760, available_width), int(available_width * 0.82))), 540)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.settings.setValue("preferences/base_files_location", read_location.text().strip())
             self.settings.setValue("preferences/adjusted_base_location", export_location.text().strip())
             self.settings.setValue("preferences/gamesave_files_location", gamesave_location.text().strip())
+            self.settings.setValue(MODELS_PREFERENCE, normalize_model_folder(models_location.text()))
             self.settings.setValue("preferences/remember_browsed_locations", remember_browsed.isChecked())
             was_remembering = self.settings.value("preferences/remember_window_location", False, type=bool)
             self.settings.setValue("preferences/remember_window_location", remember_window.isChecked())
@@ -243,10 +279,16 @@ class AlignerWindow(QMainWindow):
                 return
         try:
             selected_reference = None
+            model_warnings = []
+            model_options = {
+                "models_folder": self.folder_preference(MODELS_PREFERENCE),
+                "on_model_warning": model_warnings.append,
+            }
             if after_base is None:
                 html = render_editor_data(
                     before_base, None, reference_pairs(before_base, before_base),
                     {"before": before_label, "after": ""},
+                    **model_options,
                 )
             else:
                 candidates = reference_pairs(before_base, after_base)
@@ -285,6 +327,7 @@ class AlignerWindow(QMainWindow):
                     before_base, after_base, candidates,
                     {"before": before_label, "after": Path(after).name},
                     selected_reference=selected_reference,
+                    **model_options,
                 )
         except (AlignmentError, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Cannot open base", str(exc))
@@ -296,7 +339,13 @@ class AlignerWindow(QMainWindow):
             self.settings.setValue(preference_key, selected_folder)
         self.content.html = html.encode("utf-8")
         self.view.reload()
-        self.statusBar().showMessage(before_label)
+        if model_warnings:
+            self.statusBar().setToolTip(model_warnings[0])
+            self.statusBar().showMessage(
+                "Configured 3D models unavailable or incompatible. Using Points mode; check File > Preferences.")
+        else:
+            self.statusBar().setToolTip("")
+            self.statusBar().showMessage(before_label)
 
     def load_selected_base(self, path):
         """Load one NMSE export, or select one base from an exported gamesave JSON."""

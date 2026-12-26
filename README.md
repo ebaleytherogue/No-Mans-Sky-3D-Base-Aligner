@@ -18,7 +18,7 @@ If you wish to manipulate bases, import and export your and other travelers' bas
 | Repair only an affected area | [Selective Alignment](NMS_Base_Aligner_Run_Guide.md#selective-alignment) | Either browser workflow; select pieces; supported connections follow automatically |
 
 ## Models ZIP File
-If you want to use the 'shapes' option, download the models.zip file from https://github.com/ebaleytherogue/No-Mans-Sky-3D-Base-Aligner/releases/download/v1.0.0/NMS.Object.Models.zip . For information on how to use it, see 'How_to_activate_models.md' in the repo.
+ If you want to use the 'shapes' option, download the models.zip file from https://github.com/ebaleytherogue/No-Mans-Sky-3D-Base-Aligner/releases/download/v1.0.0/NMS.Object.Models.zip . Extract the compatible models library once and select its folder (containing `manifest.json`) in **File > Preferences > 3D object models location**. The same folder can be selected in the No Man's Sky Base Replicator without duplicating the library. Leave the field blank to use the existing `models` folder beside the executable. The standalone HTML generator also accepts `--models-folder` and embeds meshes offline. See [How to activate models](How_to_activate_models.md) for details.
 
 ## Windows Portable Version
 Visit the 'Releases' section (right frame of GitHub) and grab this version, as it is much easier to use, in that you do not need to work with .bat files or the command line.

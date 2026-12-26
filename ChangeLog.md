@@ -1,6 +1,18 @@
 # ChangeLog
 
-## Unreleased — targeting v1.2.2
+## Unreleased - targeting v1.2.3
+
+### Configurable Shared 3D Object Models Library
+
+The Windows application's **File > Preferences** now includes a **3D object models location**. Choose an Aligner-compatible models folder once and optionally point the No Man's Sky Base Replicator at the same library, avoiding duplicate model collections.
+
+- The folder is remembered between sessions, with Windows-style paths and compatibility feedback for its schema-1 manifest.
+- If the field is empty, the Aligner continues to discover the optional `models` folder beside the executable. An invalid or unavailable custom folder displays a warning and uses Points mode rather than silently switching libraries.
+- Model changes apply the next time a base or Before/After pair is opened, leaving an active editing session undisturbed. Shapes remain available only when the loaded base has usable mesh matches; unmatched parts remain visible as points.
+- Standalone HTML generation supports the optional `--models-folder` argument and embeds applicable meshes for offline use. Without the argument, script-relative discovery remains unchanged.
+- Both applications can read the same library independently. Model files, base geometry, ownership, and adjusted-export behavior are unchanged.
+
+## v1.2.2 - 2026-12-26
 
 ### Hidden Logic Objects in Selective Alignment
 

@@ -9,7 +9,18 @@ The browser editor loads optional part meshes when the 3D generator creates an H
 
 **Redistribution rights are unverified for the converted catalog and its upstream meshes.** The converted pack includes a Base Builder MIT notice. Preserve that notice and verify that the specific assets and any third-party contributions are covered before publishing a pack or mirror. Availability of a download alone does not establish redistribution rights.
 
-## Install an Aligner-compatible ZIP on Windows
+## Configure one shared library (recommended)
+
+1. Extract an Aligner-compatible model ZIP to a location of your choice, or use an existing library without moving it. Select the directory that directly contains `manifest.json` and keep its mesh subfolders and attribution/license notices intact.
+2. In the Windows Aligner, open **File > Preferences**, then browse to that directory using **3D object models location**. The displayed status confirms whether a compatible schema-1 manifest was detected; individual mesh files are checked when a base opens.
+3. Optionally, open the No Man's Sky Base Replicator's Preferences and set its **3D object models location** to exactly the same directory. For example, both can use `G:\NMS\Shared Models`.
+4. Save Preferences and open a base or Before/After pair. Select **Display > Shapes** when usable meshes are available.
+
+Both applications read the same library independently without copying or modifying it. Neither application needs the other to be installed. The Aligner remembers the selected folder even when **Remember browsed locations** is disabled. Changing the preference affects the next opened base, not the active editing session. If the configured folder is moved, disconnected, or invalid, a warning appears and the viewer uses Points mode. Correct the preference or clear it to restore the default search beside the application.
+
+## Default installation beside the Windows executable
+
+If you leave **3D object models location** blank, the following existing installation method still works.
 
 1. In File Explorer, locate the folder containing `NMS-Base-Aligner.exe` and `_internal`. Keep them together.
 2. Right-click the model ZIP and choose **Extract All**. If the archive contains a top-level `models` folder, extract it into the executable’s folder. If the archive opens directly to `manifest.json` and mesh folders, extract those into a `models` folder beside the executable. If Explorer creates a ZIP-named wrapper folder, move the resulting `models` folder out of it.
@@ -34,7 +45,13 @@ Portable Aligner/
 
 ## Python source and upstream conversion
 
-Place the same `models` folder beside `nms_base_align_3d.py`. Keep `nms_base_align.py` and `nms_base_editor.html` there too. The generator resolves the model directory from the script location, or from the executable location in a portable build.
+Place the same `models` folder beside `nms_base_align_3d.py`, or use the optional `--models-folder` argument to choose an existing library anywhere accessible. Keep `nms_base_align.py` and `nms_base_editor.html` beside the generator. Without the argument, the generator resolves the model directory from the script location (or executable location in a frozen build), independently of the desktop preference. An invalid explicit path emits a warning and generates a Points-only viewer.
+
+```powershell
+py -3 .\nms_base_align.py 3d "Before.nmsbase" "After.nmsbase" -o "Preview.html" --models-folder "G:\NMS\Shared Models"
+```
+
+The same argument works with a single base or a direct invocation of `nms_base_align_3d.py`. Generated HTML embeds the applicable meshes and needs no later access to the model library.
 
 If starting from upstream assets, export or convert each desired part to a JSON mesh with `vertices` (an array of numeric XYZ triples in the part’s local coordinates) and `indices` (a flat array of zero-based triangle indices). Triangulate the geometry and bake any asset transforms needed to put it in the Aligner’s local axes and units. Compare a known part in the generated viewer to confirm orientation, scale, and origin. No upstream-to-Aligner converter was found with the Aligner source.
 

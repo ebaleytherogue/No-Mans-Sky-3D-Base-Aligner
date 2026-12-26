@@ -8,6 +8,8 @@ And remember, **electrical wiring, short-range teleporter cables, and supply pip
 
 When selecting a portion of a base with a rectangle or circle, you can hide connections and electrical logic devices independently to reduce visual clutter. If the selected area contains hidden switches or other recognized logic devices, the editor offers to include them in the move so they are not inadvertently left behind. Whole-base alignment includes hidden devices automatically.
 
+If you use both the Aligner and Base Replicator, point each application's **3D object models location** preference at the same compatible models folder. Shapes help identify construction pieces without changing their geometry or alignment behavior. Points mode remains available without a library. See [How to activate models](How_to_activate_models.md).
+
 **Use Case:**
 
 Fixing a Trading Post Base

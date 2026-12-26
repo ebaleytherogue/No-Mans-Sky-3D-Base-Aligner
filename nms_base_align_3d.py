@@ -263,20 +263,37 @@ def read_model_json(path):
     return json.loads(data)
 
 
-def load_models(root, objects):
+def default_models_folder():
+    return Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent / 'models'
+
+
+def model_manifest(root):
+    """Return the schema-1 part map, or None for an unavailable/incompatible library."""
     try:
-        manifest = read_model_json(root / 'manifest.json')
+        manifest = read_model_json(Path(root) / 'manifest.json')
     except (OSError, ValueError, RecursionError):
-        return {}
+        return None
     if not isinstance(manifest, dict) or type(manifest.get('schema')) is not int or manifest['schema'] != 1:
-        return {}
+        return None
     entries = manifest.get('parts')
-    if not isinstance(entries, dict):
+    return entries if isinstance(entries, dict) else None
+
+
+def model_folder_valid(folder):
+    return bool(folder) and model_manifest(folder) is not None
+
+
+def load_models(root, objects, *, on_invalid=None):
+    root = Path(root)
+    entries = model_manifest(root)
+    if entries is None:
+        if on_invalid:
+            on_invalid(f'No compatible manifest at {root}. Using Points mode.')
         return {}
     models = {}
     remaining_vertices = 100_000
     remaining_indices = 300_000
-    for part_id in dict.fromkeys(obj['ObjectID'].removeprefix('^') for obj in objects):
+    for part_id in dict.fromkeys(obj['ObjectID'].removeprefix('^') for obj in objects if not is_wiring(obj)):
         relative = entries.get(part_id)
         if not isinstance(relative, str):
             continue
@@ -309,7 +326,7 @@ def load_models(root, objects):
     return models
 
 
-def render_editor(before_path, after_path=None, reference=None):
+def render_editor(before_path, after_path=None, reference=None, *, models_folder=None, on_model_warning=None):
     before = read_base(before_path)
     after = read_base(after_path) if after_path else copy.deepcopy(before)
     pairs = reference_pairs(before, after, reference)
@@ -320,12 +337,17 @@ def render_editor(before_path, after_path=None, reference=None):
     selected_reference = None
     if reference and after_path and pairs[0] in changed_reference_pairs(before, after):
         selected_reference = pairs[0]
-    return render_editor_data(before, after if after_path else None, pairs, filenames, selected_reference)
+    return render_editor_data(before, after if after_path else None, pairs, filenames, selected_reference,
+                              models_folder=models_folder, on_model_warning=on_model_warning)
 
 
-def render_editor_data(before, after, pairs, filenames=None, selected_reference=None):
-    app_dir = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
-    models = load_models(app_dir / 'models', before['Objects'])
+def render_editor_data(before, after, pairs, filenames=None, selected_reference=None, *,
+                       models_folder=None, on_model_warning=None):
+    # An explicit library always wins, even when it is unavailable. Do not silently
+    # use a different pack; absent optional default models remain a normal condition.
+    root = Path(models_folder) if models_folder else default_models_folder()
+    models = load_models(root, before['Objects'],
+                         on_invalid=on_model_warning if models_folder else None)
     payload = json.dumps({'before': before, 'after': after,
                           'pairs': pairs, 'models': models,
                           'filenames': filenames or {'before': '', 'after': ''},
@@ -350,6 +372,8 @@ def main():
     parser.add_argument('after', type=Path, nargs='?', help='optional corrected export; omit for manual editing')
     parser.add_argument('-o', '--output', type=Path, required=True, help='new offline .html editor')
     parser.add_argument('--reference', help='unique ^ObjectID or zero-based before:after indices')
+    parser.add_argument('--models-folder', type=Path,
+                        help='optional schema-1 models library; defaults to models beside the script')
     parser.add_argument('--overwrite', action='store_true')
     args = parser.parse_args()
     try:
@@ -366,7 +390,9 @@ def main():
             'before': args.before.name,
             'after': args.after.name if args.after else '',
         }
-        html = render_editor_data(before, after if args.after else None, pairs, filenames)
+        html = render_editor_data(before, after if args.after else None, pairs, filenames,
+                                  models_folder=args.models_folder,
+                                  on_model_warning=lambda message: print(f'Warning: {message}', file=sys.stderr))
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(html, encoding='utf-8')
         print(f'Created {args.output}. Open it in your browser; select the reference, refine, then download the adjusted base.')

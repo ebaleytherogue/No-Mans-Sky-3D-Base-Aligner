@@ -9,6 +9,10 @@ The browser editor loads optional part meshes when the 3D generator creates an H
 
 **Redistribution rights are unverified for the converted catalog and its upstream meshes.** The converted pack includes a Base Builder MIT notice. Preserve that notice and verify that the specific assets and any third-party contributions are covered before publishing a pack or mirror. Availability of a download alone does not establish redistribution rights.
 
+## Shared model library
+
+In either application, configure **File > Preferences > 3D object models location** (or the Replicator's Preferences) with the same folder directly containing `manifest.json`. Keep all mesh files and license notices in place. In the Aligner, changes apply when opening the next base; an invalid configured folder uses Points mode with a warning. Clearing the preference restores the default installation method below. The standalone generator may instead use `--models-folder` to select the library and embeds meshes in its offline HTML.
+
 ## Install an Aligner-compatible ZIP on Windows
 
 1. In File Explorer, locate the folder containing `NMS-Base-Aligner.exe` and `_internal`. Keep them together.
@@ -34,7 +38,7 @@ Portable Aligner/
 
 ## Python source and upstream conversion
 
-Place the same `models` folder beside `nms_base_align_3d.py`. Keep `nms_base_align.py` and `nms_base_editor.html` there too. The generator resolves the model directory from the script location, or from the executable location in a portable build.
+Place the same `models` folder beside `nms_base_align_3d.py`, or specify `--models-folder "G:\NMS\Shared Models"` to use an existing library. Keep `nms_base_align.py` and `nms_base_editor.html` there too. The generator resolves the model directory from the script location, or from the executable location in a portable build.
 
 If starting from upstream assets, export or convert each desired part to a JSON mesh with `vertices` (an array of numeric XYZ triples in the part’s local coordinates) and `indices` (a flat array of zero-based triangle indices). Triangulate the geometry and bake any asset transforms needed to put it in the Aligner’s local axes and units. Compare a known part in the generated viewer to confirm orientation, scale, and origin. No upstream-to-Aligner converter was found with the Aligner source.
 
