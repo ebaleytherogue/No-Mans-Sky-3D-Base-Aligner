@@ -60,10 +60,11 @@ class AlignmentTests(unittest.TestCase):
             else: c['Objects'][1]['Position']=[99,3,4]
             self.assertEqual(a.reference_pairs(b,c),[(1,1)])
 
-    def test_reject_unrelated_changes_and_computer(self):
+    def test_choose_among_multiple_changes_and_reject_computer(self):
         b,c,_=self.corrected(); c['Objects'][2]['Position'][0]+=1
-        with self.assertRaises(a.AlignmentError): a.reference_pairs(b,c)
-        with self.assertRaises(a.AlignmentError): a.reference_pairs(b,c,'1:1')
+        self.assertCountEqual(a.reference_pairs(b,c),[(1,1),(2,2)])
+        self.assertEqual(a.reference_pairs(b,c,'1:1'),[(1,1)])
+        with self.assertRaises(a.AlignmentError): a.reference_pairs(b,c,'3:3')
         b=fixture(); c=copy.deepcopy(b); c['Objects'][0]['Up']=[1,0,0]
         with self.assertRaises(a.AlignmentError): a.reference_pairs(b,c)
 
@@ -184,8 +185,7 @@ class AlignmentTests(unittest.TestCase):
         with self.assertRaises(a.AlignmentError):
             a.reference_pairs(b, c, '4:1')
         c['Objects'][3]['Position'][0] += 1
-        with self.assertRaises(a.AlignmentError):
-            a.reference_pairs(b, c)
+        self.assertCountEqual(a.reference_pairs(b, c), [(1,4),(2,3)])
 
     def test_wire_only_changes_and_part_counts(self):
         b = fixture(); b['Objects'].append(part('^U_POWERLINE', [1, 2, 3]))

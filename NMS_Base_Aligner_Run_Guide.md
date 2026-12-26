@@ -92,7 +92,7 @@ The part must have usable, perpendicular Up/At vectors and unchanged scale. Wiri
 py nms_base_align.py 3d "Before.nmsbase" "After.nmsbase" -o "Preview.html"
 ```
 
-The app identifies the one changed non-wiring part, including an orientation-only change and a repeated part ID. It rejects changed base identity/location, added or deleted non-wiring parts, multiple meaningful non-wiring geometry changes, reference resizing, and changes to the Base Computer. Incidental movement of electrical wires, teleporter cables, or supply pipes does not become a calibration reference: original wire geometry and segment counts are used so wiring is not moved twice. Wire segments removed or rebuilt in After do not prevent calibration; original Before segments are retained, and After-only segments are omitted. Unrelated non-geometric object-property changes are retained from After; the browser reports these separately.
+The app identifies changed non-wiring parts, including orientation-only changes and repeated part IDs. If multiple valid reference candidates have changed, select the one that supplies the measured correction, or cancel. Other changed objects do not supply separate corrections. It rejects incompatible base identity/location changes, added or deleted non-wiring parts, invalid reference resizing, and changes to the Base Computer. Incidental movement of electrical wires, teleporter cables, or supply pipes does not become a calibration reference: original wire geometry and segment counts are used so wiring is not moved twice. Wire segments removed or rebuilt in After do not prevent calibration; original Before segments are retained, and After-only segments are omitted. Unrelated non-geometric object-property changes are retained from After; the browser reports these separately.
 
 If `Preview.html` already exists, choose another output name or add `--overwrite`. Never use the template filename `nms_base_editor.html` as your generated output. Regenerate the page after updating the scripts/template; older generated pages contain their own earlier editor code.
 
@@ -134,7 +134,12 @@ The **Drag action** defaults to **Orbit camera** when the editor opens. Drag in 
 
 Under **Part origin elevations**, enable **Highlight lowest (blue)** or **Highlight highest (orange)** to mark parts at the corresponding Y elevation. The lists include every tied part and the **Focus** buttons center the view on the selected entry. Elevations use object origins, which may be above a part's bottom surface. The tools use the proposed positions when **Show proposed** is enabled and the original positions otherwise.
 
-**Hide electrical and logic objects** filters those objects from the viewer. It does not remove them from the base data or adjusted export.
+The viewer provides two independent visibility filters, both unchecked by default:
+
+- **Hide electrical and supply connections** hides electrical wiring, short-range teleporter cables, and supply pipes.
+- **Hide electrical logic objects** hides proximity, wall, button, pressure, and automatic switches, power inverters, and ByteBeat switches. Batteries, generators, solar panels, extractors, and other physical equipment remain visible.
+
+Neither filter removes objects from the base data or adjusted export. Hidden devices still move in whole-base mode; selective area selections track hidden logic devices for review as described below.
 
 **Undo** restores earlier edits, including applied movements, scope, selection, and connection assignments. **Redo** reapplies an undone edit. **Reset to original** removes measured and manual corrections and keeps the current selection. In single-file mode, Reset recalculates attachments from the original geometry. In two-file mode, Reset retains the connection assignments and latest After metadata.
 
@@ -161,6 +166,20 @@ The **Alignment scope** fieldset remains available in single-file mode. Leave **
 4. Check Top, Front, and Side views for overlapping objects. Shapes select through all depths; there is no depth/height filter. Membership stays attached to object indices when the camera or preview changes. Enable **Show original** to see the points used for selection.
 5. Enter manual adjustments, then click **Apply Measured Movement** in single-file mode. In two-file mode, use **Align rest of base to corrected reference** to apply the correction from the two exports. Only selected construction pieces move. A manual pivot may be outside the selection.
 6. Inspect the connection summary and preview, review any ambiguous attachments as described below, then download. Supported socket attachments are automatic; existing free ends do not require a choice.
+
+#### Hidden logic devices in an area selection
+
+If **Hide electrical logic objects** is checked when you draw a rectangle or circle, hidden logic devices within that area are recorded separately from the visible, selected pieces. The selection count reports how many hidden devices are awaiting review. These recorded hits remain stable as you rotate, pan, zoom, or change the visibility filters. Replace, Add, Remove, and Clear selection also update the hidden-device list. Individual clicks select visible pieces only; drawing an area still uses original positions and selects through all depths.
+
+When a selective move or rotation is applied, or exported directly while movement is pending, the **Hidden Electrical and Logic Objects** dialog lists the omitted devices by type and count. Choose:
+
+- **Yes — Include hidden objects:** add the recorded devices to the moving selection so they receive the same adjustment as the selected pieces.
+- **No — Move selected objects only:** leave the devices stationary and explicitly exclude them from the current selection.
+- **Cancel:** leave the selection and uncommitted preview unchanged and return to the editor.
+
+The decision resolves the recorded area hits; draw a new selection or add another area to review newly omitted devices. Undo and Redo preserve the review and selection state. The safeguard works in single-file and Before/After workflows and in both the Windows and browser editors. You still need at least one selected piece to initiate a selective move. Whole-base scope needs no hidden-device confirmation.
+
+Wires, teleporter cables, and supply pipes are not added as construction pieces by this dialog. Their endpoints continue to follow their original sockets; free ends and unattached junctions retain the existing selective-movement policy. Inspect connections before export.
 
 With selective mode enabled in single-file mode, select pieces to adjust or choose **Move whole base** to exit selective mode. A rectangle or circle that misses all selectable pieces reports the miss. Two-file mode requires a selection before selective alignment or export. Unchecking **Enable Selective Alignment** restores whole-base scope and retains the selection for later use. Changing the scope or selection recalculates the pending preview. Previously applied single-file moves stay in place.
 

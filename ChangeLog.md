@@ -2,6 +2,23 @@
 
 ## Unreleased — targeting v1.2.2
 
+### Hidden Logic Objects in Selective Alignment
+
+Rectangle and circle selections now track electrical logic devices that were hidden when the area was selected. Before applying or exporting an affected selective move or rotation, the editor identifies the excluded devices by type and count and offers three choices: include them in the move, move only the selected pieces, or cancel. This helps prevent proximity switches, other switches, and power inverters from being unintentionally left behind.
+
+- Hidden-device review respects Replace, Add, Remove, and Clear selection, and remains stable when changing the camera view or visibility filters.
+- The safeguard applies to single-file and Before/After workflows in both the Windows application and standalone browser editor, including direct export.
+- Including hidden devices uses the same movement and rotation as the selected pieces. Existing connection attachment handling is preserved; cables and pipes follow their original sockets rather than being selected as ordinary parts.
+- Whole-base alignment continues to move hidden objects without requiring a selection confirmation, while the Base Computer remains fixed.
+
+### Independent Electrical Visibility Controls
+
+The combined electrical and logic visibility filter has been replaced with two independent viewer controls: **Hide electrical and supply connections** and **Hide electrical logic objects**.
+
+- The connection filter covers electrical wires, teleporter cables, and supply pipes.
+- The logic filter covers proximity, wall, button, pressure, and automatic switches, power inverters, and ByteBeat switches. Other physical equipment remains visible.
+- Both controls default to showing objects; hiding them never removes their records from the base or exported file.
+
 ### Distinct Single-Base Source Selection
 
 The **Open single base** workflow now asks whether the user is opening an individual base file or a gamesave JSON before opening the corresponding file browser.

@@ -4,7 +4,9 @@ By ebaleytherogue
 
 **A base’s position,  relative to its planet, can be adjusted. This is true for the entire base or just selected portions of the base.** And by ‘base’ I mean “the collection of base objects that make up a base”.
 
-And remember, **all wiring (electrical, short-range teleporter, and supply pipes {which behave like wiring at the connection levels}) remain intact when using this app\!**
+And remember, **electrical wiring, short-range teleporter cables, and supply pipes are handled as connections.** Supported socket attachments follow their original objects during alignment. Inspect the connection summary and verify connectivity in-game after import; see the [Run Guide](NMS_Base_Aligner_Run_Guide.md#electrical-wires-teleporter-cables-and-supply-pipes).
+
+When selecting a portion of a base with a rectangle or circle, you can hide connections and electrical logic devices independently to reduce visual clutter. If the selected area contains hidden switches or other recognized logic devices, the editor offers to include them in the move so they are not inadvertently left behind. Whole-base alignment includes hidden devices automatically.
 
 **Use Case:**
 

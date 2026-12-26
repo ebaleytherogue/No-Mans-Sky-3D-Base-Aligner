@@ -2,9 +2,13 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const template=fs.readFileSync(path.join(__dirname,'nms_base_editor.html'),'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
 const part=(id,p)=>({ObjectID:id,Position:p,Up:[0,2,0],At:[0,0,3],UserData:{keep:42}});
 const fixture=()=>({Owner:{UID:'synthetic'},Position:[1,2,3],Forward:[0,0,1],GalacticAddress:'test',Objects:[part('^BASE_FLAG',[0,0,0]),part('^FLOOR',[2,3,4]),part('^FLOOR',[8,9,10]),part('^OTHER',[-2,0,4])]});
-function load(before=fixture(),after=null){const els={},ctx=new Proxy({},{get:()=>()=>{}});let blob;
- const el=id=>els[id]??={value:['mode'].includes(id)?'orbit':0,checked:true,disabled:false,options:[],showModal(){this.open=true},close(){this.open=false},append(o){this.options.push(o)},replaceChildren(){this.options=[]},clientWidth:900,clientHeight:700,getContext:()=>ctx};
- const s={document:{getElementById:el,createElement:()=>({click(){},append(){}})},window:{devicePixelRatio:1,addEventListener(){}},Blob,URL:{createObjectURL(b){blob=b;return 'test'},revokeObjectURL(){}},setTimeout(){},console};vm.createContext(s);vm.runInContext(template.replace('/*BASE_DATA*/null',JSON.stringify({before,after})),s);return {e:expr=>vm.runInContext(expr,s),els,getBlob:()=>blob};}
+async function load(before=fixture(),after=null){const els={},ctx=new Proxy({},{get:()=>()=>{}});let blob;
+ const el=id=>els[id]??={value:['mode'].includes(id)?'orbit':0,checked:true,disabled:false,options:[],showModal(){this.open=true},close(){this.open=false;this.onclose?.();const listener=this.closeListener;this.closeListener=null;listener?.()},addEventListener(type,listener){if(type==='close')this.closeListener=listener},append(o){this.options.push(o)},replaceChildren(){this.options=[]},clientWidth:900,clientHeight:700,getContext:()=>ctx};
+ const s={document:{getElementById:el,createElement:()=>({click(){},append(){}})},window:{devicePixelRatio:1,addEventListener(){}},Blob,URL:{createObjectURL(b){blob=b;return 'test'},revokeObjectURL(){}},setTimeout(){},console};vm.createContext(s);
+ vm.runInContext(template.replace('/*BASE_DATA*/null',JSON.stringify({before,after})).replace('(async()=>{await initialize(DATA.after','globalThis.editorReady=(async()=>{await initialize(DATA.after'),s);
+ const editor={e:expr=>vm.runInContext(expr,s),els,getBlob:()=>blob};
+ if(els.changedReferenceDialog?.open){els.changedReferenceList.value='0';els.acceptChangedReference.onclick()}
+ await s.editorReady;return editor;}
 const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(a)){assert.equal(a.length,b.length);a.forEach((v,i)=>near(v,b[i]))}else assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`)};
 (async()=>{
  for(const mode of ['different','missing','empty','null','missing_after']){
@@ -13,54 +17,54 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
   else if(mode==='missing'){delete before.Owner;delete after.Owner}
   else if(mode==='missing_after')delete after.Owner;
   else before.Owner=after.Owner=mode==='empty'?{}:null;
-  const snapshot=structuredClone({before,after}),editor=load(before,after);
+  const snapshot=structuredClone({before,after}),editor=await load(before,after);
   editor.e("$('apply').onclick();$('download').onclick()");
   const exported=JSON.parse(await editor.getBlob().text());
   assert.equal(Object.hasOwn(exported,'Owner'),Object.hasOwn(after,'Owner'));
   assert.deepEqual(exported.Owner,after.Owner);assert.deepEqual({before,after},snapshot);
  }
- let b=fixture(),t=load(b);assert.equal(t.els.apply.disabled,true);assert.deepEqual(json(t.e('result()')),b);assert.match(t.els.status.textContent,/No meaningful/);
+ let b=fixture(),t=await load(b);assert.equal(t.els.apply.disabled,true);assert.deepEqual(json(t.e('result()')),b);assert.match(t.els.status.textContent,/No meaningful/);
  t.e("$('rz').value=17;draw()");let edited=json(t.e('result()'));t.e('select(selected)');assert.deepEqual(json(t.e('result()')),edited);t.e('select(2)');near(t.e('result().Objects.map(o=>o.Position)'),edited.Objects.map(o=>o.Position));t.e("$('undo').onclick()");near(t.e('result().Objects.map(o=>o.Position)'),edited.Objects.map(o=>o.Position));
  t.e("$('download').onclick()");assert.deepEqual(JSON.parse(await t.getBlob().text()),json(t.e('result()')));
  t.e("$('reset').onclick()");assert.deepEqual(json(t.e('result()')),b);
- let after=structuredClone(b);after.Objects[1].Position=[7,13,24];after.Objects[1].Up=[-2,0,0];after.Objects[2].UserData={color:'changed'};after.Name='latest';after.Objects.reverse();t=load(b,after);assert.equal(t.e('calibrationIndex'),1);assert.equal(t.e('pair()[0]'),1);assert.equal(t.els.apply.disabled,false);assert.match(t.els.calibrationInfo.textContent,/Unrelated/);
+ let after=structuredClone(b);after.Objects[1].Position=[7,13,24];after.Objects[1].Up=[-2,0,0];after.Objects[2].UserData={color:'changed'};after.Name='latest';after.Objects.reverse();t=await load(b,after);assert.equal(t.e('calibrationIndex'),1);assert.equal(t.e('pair()[0]'),1);assert.equal(t.els.apply.disabled,false);assert.match(t.els.calibrationInfo.textContent,/Unrelated/);
  for(let mask=0;mask<8;mask++){t.e("$('reset').onclick()");t.e(`setOptions({axes:[${!!(mask&1)},${!!(mask&2)},${!!(mask&4)}],rotate:false});$('apply').onclick()`);const out=t.e('result()');near(out.Objects[2].Position,b.Objects[2].Position.map((v,k)=>v+((mask&(1<<k))?[5,10,20][k]:0)));assert.deepEqual(json(out.Objects[2].Up),b.Objects[2].Up);assert.deepEqual(json(out.Objects[0]),b.Objects[0]);assert.deepEqual(json(out.Objects[1]),after.Objects[2]);assert.deepEqual(json(out.Objects[2].UserData),{color:'changed'});}
  for(let mask=0;mask<8;mask++){t.e("$('reset').onclick()");t.e(`setOptions({axes:[${!!(mask&1)},${!!(mask&2)},${!!(mask&4)}],rotate:true});$('apply').onclick()`);near(t.e('result().Objects[2].Position'),[-4,9,10].map((v,k)=>v+((mask&(1<<k))?[5,10,20][k]:0)));near(t.e('result().Objects[2].Up'),[-2,0,0]);}
  t.e("$('reset').onclick();setOptions({axes:[true,true,true],rotate:true});$('rz').value=11;$('tx').value=4;draw();$('apply').onclick()");const once=json(t.e('result()'));assert.equal(t.e("Number($('rz').value)"),11);t.e("$('apply').onclick()");assert.deepEqual(json(t.e('result()')),once);t.e("$('download').onclick()");assert.deepEqual(JSON.parse(await t.getBlob().text()),once);
  t.e('select(2)');near(t.e('result().Objects.map(o=>o.Position)'),once.Objects.map(o=>o.Position));
- const noise=structuredClone(b);noise.Objects[2].Position[0]+=5e-7;t=load(b,noise);assert.equal(t.els.apply.disabled,true);t.e("$('apply').onclick()");assert.deepEqual(json(t.e('result().Objects[1]')),b.Objects[1]);
- const metadata=structuredClone(b);metadata.Objects[2].UserData={color:'new'};t=load(b,metadata);assert.equal(t.els.apply.disabled,true);assert.match(t.els.calibrationInfo.textContent,/Unrelated/);
- const multiple=structuredClone(b);multiple.Objects[1].Position[1]+=2;multiple.Objects[2].Position[1]+=2;assert.throws(()=>load(b,multiple),/Multiple parts/);
- const scaled=structuredClone(b);scaled.Objects[1].Up=[0,4,0];assert.throws(()=>load(b,scaled),/scale/);
- t=load(b);t.e("$('rz').value=8;draw()");const pre=json(t.e('result()'));t.e(`initialize(${JSON.stringify(after)})`);near(t.e('result().Objects.map(o=>o.Position)'),pre.Objects.map(o=>o.Position));assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");assert.equal(t.e("Number($('rz').value)"),8);t.e("$('undo').onclick();$('undo').onclick()");assert.equal(t.e('DATA.after'),null);
+ const noise=structuredClone(b);noise.Objects[2].Position[0]+=5e-7;t=await load(b,noise);assert.equal(t.els.apply.disabled,true);t.e("$('apply').onclick()");assert.deepEqual(json(t.e('result().Objects[1]')),b.Objects[1]);
+ const metadata=structuredClone(b);metadata.Objects[2].UserData={color:'new'};t=await load(b,metadata);assert.equal(t.els.apply.disabled,true);assert.match(t.els.calibrationInfo.textContent,/Unrelated/);
+ const multiple=structuredClone(b);multiple.Objects[1].Position[1]+=2;multiple.Objects[2].Position[1]+=2;t=await load(b,multiple);assert.equal(t.e("calibrationIndex"),1);
+ const scaled=structuredClone(b);scaled.Objects[1].Up=[0,4,0];await assert.rejects(()=>load(b,scaled),/scale/);
+ t=await load(b);t.e("$('rz').value=8;draw()");const pre=json(t.e('result()'));t.e(`initialize(${JSON.stringify(after)})`);near(t.e('result().Objects.map(o=>o.Position)'),pre.Objects.map(o=>o.Position));assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");assert.equal(t.e("Number($('rz').value)"),8);t.e("$('undo').onclick();$('undo').onclick()");assert.equal(t.e('DATA.after'),null);
  // Exercise the actual upload handler, including rejection without losing edits.
- t=load(b);t.els.afterFile.files=[{text:async()=>JSON.stringify(after)}];await t.els.afterFile.onchange();assert.equal(t.els.apply.disabled,false);const good=json(t.e('result()'));t.els.afterFile.files=[{text:async()=>JSON.stringify(multiple)}];await t.els.afterFile.onchange();assert.match(t.els.calibrationInfo.textContent,/Multiple parts/);assert.deepEqual(json(t.e('result()')),good);
+ t=await load(b);t.els.afterFile.files=[{text:async()=>JSON.stringify(after)}];await t.els.afterFile.onchange();assert.equal(t.els.apply.disabled,false);const good=json(t.e('result()'));t.els.afterFile.files=[{text:async()=>JSON.stringify(multiple)}];const canceledUpload=t.els.afterFile.onchange();await new Promise(setImmediate);t.els.changedReferenceDialog.close();await canceledUpload;assert.match(t.els.calibrationInfo.textContent,/Selection canceled/);assert.deepEqual(json(t.e('result()')),good);
  // Moved wiring must not become a reference or receive the incidental After movement twice.
  const wired=fixture();wired.Objects.push(part('^U_POWERLINE',[10,20,30]),part('^U_POWERLINE',[-4,8,12]));
  wired.Objects[4].Up=[1,2,3];wired.Objects[4].At=[4,5,6];
  const wireAfter=structuredClone(wired);wireAfter.Objects[1].Position=[7,13,24];wireAfter.Objects[1].Up=[-2,0,0];
  wireAfter.Objects[4].Position=[999,888,777];wireAfter.Objects[4].At=[9,9,9];wireAfter.Objects[4].UserData={latest:true};wireAfter.Objects.reverse();
- t=load(wired,wireAfter);assert.equal(t.e('calibrationIndex'),1);assert.equal(t.e('DATA.pairs.some(([i])=>isWiring(DATA.before.Objects[i]))'),false);
+ t=await load(wired,wireAfter);assert.equal(t.e('calibrationIndex'),1);assert.equal(t.e('DATA.pairs.some(([i])=>isWiring(DATA.before.Objects[i]))'),false);
  t.e("$('apply').onclick()");let wireOut=json(t.e('result()'));
  for(const i of [4,5]){const [x,y,z]=wired.Objects[i].Position;near(wireOut.Objects[i].Position,[10-y,x+11,z+20]);for(const k of ['Up','At']){const [u,v,w]=wired.Objects[i][k];near(wireOut.Objects[i][k],[-v,u,w])}}
  assert.deepEqual(wireOut.Objects[4].UserData,{latest:true});assert.deepEqual(wireOut.Objects[0],wired.Objects[0]);
  t.e("$('apply').onclick()");assert.deepEqual(json(t.e('result()')),wireOut);t.e("$('download').onclick()");assert.deepEqual(JSON.parse(await t.getBlob().text()),wireOut);
- const wireOnly=structuredClone(wired);wireOnly.Objects[4].Position[0]+=3;t=load(wired,wireOnly);assert.equal(t.els.apply.disabled,true);assert.deepEqual(json(t.e('result()')),wired);
- t=load(wired);t.els.afterFile.files=[{text:async()=>JSON.stringify(wireAfter)}];await t.els.afterFile.onchange();assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");near(t.e('result().Objects[4].Position'),wireOut.Objects[4].Position);
- const badWired=structuredClone(wireAfter);badWired.Objects[3].Position[0]+=2;assert.throws(()=>load(wired,badWired),/Multiple parts/);
- const addedWire=structuredClone(wireAfter);addedWire.Objects.push(part('^U_POWERLINE',[0,0,0]));t=load(wired,addedWire);assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");assert.deepEqual(json(t.e('result()')),wireOut);
- const removedWires=structuredClone(wireAfter);removedWires.Objects=removedWires.Objects.filter(o=>o.ObjectID!=='^U_POWERLINE');t=load(wired,removedWires);assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");near(t.e('result().Objects[4].Position'),wireOut.Objects[4].Position);assert.equal(t.e('result().Objects.length'),wired.Objects.length);
+ const wireOnly=structuredClone(wired);wireOnly.Objects[4].Position[0]+=3;t=await load(wired,wireOnly);assert.equal(t.els.apply.disabled,true);assert.deepEqual(json(t.e('result()')),wired);
+ t=await load(wired);t.els.afterFile.files=[{text:async()=>JSON.stringify(wireAfter)}];await t.els.afterFile.onchange();assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");near(t.e('result().Objects[4].Position'),wireOut.Objects[4].Position);
+ const badWired=structuredClone(wireAfter);badWired.Objects[3].Position[0]+=2;t=await load(wired,badWired);assert.ok([1,2].includes(t.e("calibrationIndex")));assert.equal(t.e('detection.changedCandidates.length'),2);
+ const addedWire=structuredClone(wireAfter);addedWire.Objects.push(part('^U_POWERLINE',[0,0,0]));t=await load(wired,addedWire);assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");assert.deepEqual(json(t.e('result()')),wireOut);
+ const removedWires=structuredClone(wireAfter);removedWires.Objects=removedWires.Objects.filter(o=>o.ObjectID!=='^U_POWERLINE');t=await load(wired,removedWires);assert.equal(t.e('calibrationIndex'),1);t.e("$('apply').onclick()");near(t.e('result().Objects[4].Position'),wireOut.Objects[4].Position);assert.equal(t.e('result().Objects.length'),wired.Objects.length);
  // Optional private reproduction: never require or embed the user's exports.
- if(fs.existsSync('Before.nmsbase')&&fs.existsSync('After.nmsbase')){const original=JSON.parse(fs.readFileSync('Before.nmsbase')),latest=JSON.parse(fs.readFileSync('After.nmsbase'));t=load(original,latest);assert.equal(t.e('DATA.before.Objects[calibrationIndex].ObjectID'),'^U_MINIPORTAL');t.e("$('apply').onclick()");assert.equal(t.e('result().Objects.length'),original.Objects.length);near(t.e('result().Objects[calibrationIndex].Position'),latest.Objects[0].Position);console.log('Private Before/After reproduction passed.');}
+ if(fs.existsSync('Before.nmsbase')&&fs.existsSync('After.nmsbase')){const original=JSON.parse(fs.readFileSync('Before.nmsbase')),latest=JSON.parse(fs.readFileSync('After.nmsbase'));t=await load(original,latest);assert.equal(t.e('DATA.before.Objects[calibrationIndex].ObjectID'),'^U_MINIPORTAL');t.e("$('apply').onclick()");assert.equal(t.e('result().Objects.length'),original.Objects.length);near(t.e('result().Objects[calibrationIndex].Position'),latest.Objects[0].Position);console.log('Private Before/After reproduction passed.');}
 
  // Selective mode must preserve all unselected geometry and fixed computer.
- t=load(fixture());t.e("$('selective').checked=true;changeScope()");assert.equal(t.els.download.disabled,false);
+ t=await load(fixture());t.e("$('selective').checked=true;changeScope()");assert.equal(t.els.download.disabled,false);
  t.e("changeMembers(new Set([1]));$('ty').value=5;draw()");let selective=json(t.e('result()'));
  near(selective.Objects[1].Position,[2,8,4]);assert.deepEqual(selective.Objects[2],fixture().Objects[2]);
  t.e("$('undo').onclick()");assert.equal(t.e('members.size'),0);
  t.e("$('selective').checked=false;changeScope();$('ty').value=5;draw()");near(t.e('result().Objects[2].Position'),[8,14,10]);
 
- t=load(fixture(),after);t.e("$('selective').checked=true;changeScope();changeMembers(new Set([2]));$('apply').onclick()");
+ t=await load(fixture(),after);t.e("$('selective').checked=true;changeScope();changeMembers(new Set([2]));$('apply').onclick()");
  assert.deepEqual(json(t.e('result().Objects[1]')),fixture().Objects[1]);
  near(t.e('result().Objects[2].Position'),[1,19,30]);
  t.e("$('undo').onclick()");assert.equal(t.e('applied'),false);
@@ -68,7 +72,7 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
  for(const id of ['^U_POWERLINE','^U_PORTALLINE']){
  const b=fixture();b.Objects[1].Position=[2,0,0];b.Objects[2].Position=[12,0,0];
  b.Objects.push(part(id,[2,0,0]));b.Objects[4].At=[11,0,0];b.Objects[4].Up=[0,1,0];
- t=load(b);t.e("$('selective').checked=true;changeScope();changeMembers(new Set([1]));$('ty').value=5;draw()");
+ t=await load(b);t.e("$('selective').checked=true;changeScope();changeMembers(new Set([1]));$('ty').value=5;draw()");
  let out=json(t.e('result()'));near(out.Objects[4].Position,[2,5,0]);near(t.e('wireEnd(result().Objects[4])'),[12,0,0]);assert.equal(t.e('connectionReport.crossing'),1);assert.equal(t.els.download.disabled,false);
  assert.deepEqual(out.Objects[2],b.Objects[2]);assert.deepEqual(out.Objects[0],b.Objects[0]);
  t.e("$('rz').value=35;draw()");near(t.e('wireEnd(result().Objects[4])'),[12,0,0]);
@@ -83,7 +87,7 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
  const start=[2-.4816,0,1.5516],end=[20,5,3];
  const wire=(a,z)=>{const o=part('^U_POWERLINE',a),v=z.map((x,k)=>x-a[k]),n=Math.hypot(...v);o.At=v.map(x=>x*(n+1)/n);o.Up=[0,1,0];return o};
  b.Objects.push(wire(start,end),wire(start.map((x,k)=>x+(k===0?.00002:0)),[23,2,5]));
- t=load(b);assert.equal(t.e('junctions.length'),3);
+ t=await load(b);assert.equal(t.e('junctions.length'),3);
  assert.equal(t.e("junctions.filter(n=>n.owner===1).length"),1);
  t.e("$('selective').checked=true;changeScope();changeMembers(new Set([1]));$('ty').value=5;draw()");
  assert.equal(t.e('connectionReport.unresolved'),0);assert.equal(t.els.download.disabled,false);
@@ -101,7 +105,7 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
  const b=fixture();
  b.Objects[1].Position=[2,0,0];b.Objects[2].Position=[2,0,0];
  b.Objects.push({...part('^U_POWERLINE',[2,0,0]),At:[11,0,0]});
- t=load(b);t.e("$('selective').checked=true;changeScope();changeMembers(new Set([1]));$('ty').value=5;draw();$('apply').onclick()");
+ t=await load(b);t.e("$('selective').checked=true;changeScope();changeMembers(new Set([1]));$('ty').value=5;draw();$('apply').onclick()");
  assert.equal(t.els.movementWarning.open,true);
  t.els.movementWarning.close();
  assert.deepEqual(json(t.e('baseline')),b);
@@ -120,7 +124,7 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
  near(t.e('result().Objects[4].Position'),[5,0,0]);
  }
 
- t=load(fixture());
+ t=await load(fixture());
  t.e("window.location={protocol:'aligner:'};canvas.setPointerCapture=()=>{};canvas.getBoundingClientRect=()=>({left:0,top:0})");
  for(const expected of ['pan','orbit']){
   t.e('canvas.onpointerdown({button:0,pointerId:1,clientX:50,clientY:50,ctrlKey:true});canvas.onpointermove({clientX:70,clientY:55,ctrlKey:false})');
@@ -129,9 +133,62 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
   assert.equal(t.els.mode.value,expected);
  }
 
+ // Hidden logic devices are recorded by the actual area gesture, not by the
+ // camera at commit time. Connections are never ordinary selection members.
+ {
+ const b=fixture();b.Objects[1].Position=[2,0,0];b.Objects[2].Position=[10,0,0];b.Objects[3].Position=[14,0,0];
+ const device=(id,x)=>({...part(id,[x,0,0]),Up:[0,1,0],At:[0,0,1]});
+ b.Objects.push(device('^U_SWITCHPROX',3),device('^U_TRANSISTOR1',4),device('^U_SWITCHWALL',12),device('^U_SWITCHBUTTON',13),device('^U_SWITCHPRESS',15),device('^U_TRANSISTOR2',16),device('^BYTEBEATSWITCH',17));
+ const start=[3-.3542,.1448,0],end=[10,0,0],v=end.map((x,k)=>x-start[k]),n=Math.hypot(...v);
+ b.Objects.push({...part('^U_POWERLINE',start),Up:[0,0,1],At:v.map(x=>x*(n+1)/n)},part('^U_PIPELINE',[3,0,2]),part('^U_PORTALLINE',[4,0,2]));
+ const setup=t=>t.e("$('selective').checked=true;changeScope();$('mode').value='select';$('hideLogic').checked=true;camera={yaw:0,pitch:0,zoom:20,pan:[0,0],center:[0,0,0]};canvas.setPointerCapture=()=>{};canvas.getBoundingClientRect=()=>({left:0,top:0})");
+ const area=(t,shape,action,x,y,xx,yy)=>t.e(`$('shape').value='${shape}';$('selectionAction').value='${action}';canvas.onpointerdown({button:0,pointerId:1,clientX:${x},clientY:${y}});canvas.onpointerup({clientX:${xx},clientY:${yy}})`);
+ const membersOf=t=>json(t.e('[...members].sort((a,b)=>a-b)'));
+ const hiddenOf=t=>json(t.e('[...hiddenMembers].sort((a,b)=>a-b)'));
+ t=await load(b);setup(t);
+ assert.equal(t.e('DATA.before.Objects.slice(4,11).every(o=>!visiblePart(o))'),true);
+ assert.equal(t.e('DATA.before.Objects.slice(11).every(visiblePart)'),true);
+ t.e("$('hideElectrical').checked=true;draw()");assert.equal(t.e('DATA.before.Objects.slice(11).every(o=>!visiblePart(o))'),true);
+ t.e("$('hideLogic').checked=false;draw()");assert.equal(t.e('DATA.before.Objects.slice(4,11).every(visiblePart)'),true);
+ t.e("$('hideLogic').checked=true;draw()");
+ area(t,'rectangle','replace',480,340,535,360);assert.deepEqual(membersOf(t),[1]);assert.deepEqual(hiddenOf(t),[4,5]);
+ area(t,'circle','remove',530,350,538,350);assert.deepEqual(hiddenOf(t),[4]);
+ area(t,'circle','add',530,350,538,350);assert.deepEqual(hiddenOf(t),[4,5]);
+ t.e("$('top').onclick();$('hideLogic').checked=false;draw();$('ty').value=5;draw()");
+ assert.deepEqual(hiddenOf(t),[4,5]);assert.equal(t.e('result().Objects[4].Position[1]'),0);
+ t.e("$('apply').onclick()");assert.equal(t.els.hiddenMovementWarning.open,true);assert.match(t.els.hiddenMovementText.textContent,/2 electrical logic/);
+ t.els.hiddenMovementWarning.close();assert.deepEqual(membersOf(t),[1]);assert.deepEqual(hiddenOf(t),[4,5]);assert.deepEqual(json(t.e('baseline')),b);
+ t.e("$('apply').onclick();$('includeHidden').onclick()");assert.deepEqual(membersOf(t),[1,4,5]);assert.deepEqual(hiddenOf(t),[]);
+ near(t.e('result().Objects[4].Position'),[3,5,0]);near(t.e('result().Objects[5].Position'),[4,5,0]);near(t.e('result().Objects[6].Position'),[12,0,0]);
+ near(t.e('result().Objects[11].Position'),[start[0],start[1]+5,0]);near(t.e('wireEnd(result().Objects[11])'),end);
+ t.e("$('undo').onclick()");assert.deepEqual(membersOf(t),[1]);assert.deepEqual(hiddenOf(t),[4,5]);assert.deepEqual(json(t.e('result()')),b);
+ t.e("$('redo').onclick()");near(t.e('result().Objects[4].Position'),[3,5,0]);assert.deepEqual(hiddenOf(t),[]);
+ t.e("$('download').onclick()");assert.ok(t.getBlob());assert.equal(t.els.hiddenMovementWarning.open,false);
+ // No keeps a device stationary; direct export also presents the safeguard.
+ t=await load(b);setup(t);area(t,'rectangle','replace',480,340,535,360);t.e("$('ty').value=5;draw();$('download').onclick()");assert.equal(t.els.hiddenMovementWarning.open,true);assert.equal(t.getBlob(),undefined);
+ t.els.hiddenMovementWarning.close();assert.equal(t.getBlob(),undefined);t.e("$('download').onclick();$('excludeHidden').onclick()");let exported=JSON.parse(await t.getBlob().text());near(exported.Objects[1].Position,[2,5,0]);assert.deepEqual(exported.Objects[4],b.Objects[4]);assert.deepEqual(exported.Objects[11],b.Objects[11]);
+ // Rotation and two-file measured alignment each use the same selection review.
+ const a=structuredClone(b);a.Objects[1].Position[1]+=5;
+ t=await load(b,a);setup(t);area(t,'rectangle','replace',480,340,535,360);t.e("$('apply').onclick();$('includeHidden').onclick()");near(t.e('result().Objects[4].Position'),[3,5,0]);near(t.e('wireEnd(result().Objects[11])'),end);
+ t.e("$('undo').onclick()");assert.equal(t.e('applied'),false);assert.deepEqual(hiddenOf(t),[4,5]);t.e("$('redo').onclick()");near(t.e('result().Objects[4].Position'),[3,5,0]);
+ // A newly recorded area after measured alignment is reviewed at export as well.
+ t=await load(b,a);setup(t);area(t,'rectangle','replace',480,340,495,360);t.e("$('apply').onclick()");area(t,'rectangle','add',505,340,535,360);t.e("$('download').onclick()");assert.equal(t.els.hiddenMovementWarning.open,true);t.e("$('includeHidden').onclick()");exported=JSON.parse(await t.getBlob().text());near(exported.Objects[4].Position,[3,5,0]);
+ // An unchanged preview does not prompt; hidden hits still remain for later movement.
+ t=await load(b);setup(t);area(t,'rectangle','replace',480,340,535,360);t.e("$('download').onclick()");assert.ok(!t.els.hiddenMovementWarning?.open);assert.deepEqual(hiddenOf(t),[4,5]);
+ t=await load(b);setup(t);area(t,'rectangle','replace',480,340,535,360);t.e("$('rz').value=90;draw();$('download').onclick();$('includeHidden').onclick()");exported=JSON.parse(await t.getBlob().text());near(exported.Objects[4].Position,[2,1,0]);
+ // Canceling the existing unresolved-connection warning also rolls back a provisional Yes.
+ const ambiguous=structuredClone(b);ambiguous.Objects.push(device('^U_SWITCHPROX',3));
+ t=await load(ambiguous);setup(t);area(t,'rectangle','replace',480,340,535,360);t.e("$('ty').value=5;draw();$('apply').onclick();$('includeHidden').onclick()");assert.equal(t.els.movementWarning.open,true);t.els.movementWarning.close();assert.deepEqual(membersOf(t),[1]);assert.deepEqual(hiddenOf(t),[4,5,14]);assert.deepEqual(json(t.e('baseline')),ambiguous);
+ // Clear, replace and whole-base scope do not retain an unintended area hit.
+ t=await load(b);setup(t);area(t,'rectangle','replace',480,340,535,360);t.e("$('clearSelection').onclick()");assert.deepEqual(hiddenOf(t),[]);
+ area(t,'rectangle','replace',480,340,535,360);area(t,'rectangle','replace',640,340,655,360);assert.deepEqual(hiddenOf(t),[]);
+ area(t,'rectangle','replace',480,340,535,360);t.e("$('selective').checked=false;changeScope();$('ty').value=5;draw();$('apply').onclick()");near(t.e('result().Objects[4].Position'),[3,5,0]);assert.ok(!t.els.hiddenMovementWarning?.open);
+ console.log('Hidden logic checks passed: independent filters, area Add/Remove/Replace, camera stability, Yes/No/Cancel, export, undo/redo, rotation, measured alignment, wire sockets, whole base.');
+ }
+
  // Optional G007 export stays outside the repository and is only read.
  if(process.env.NMS_G007){
- const base=JSON.parse(fs.readFileSync(process.env.NMS_G007));t=load(base);
+ const base=JSON.parse(fs.readFileSync(process.env.NMS_G007));t=await load(base);
  for(const [id,count] of [['^U_POWERLINE',112],['^U_PORTALLINE',4],['^U_PIPELINE',19]]){
   const records=t.e('Array.from(wireNodes, ([i,nodes])=>({i,owners:nodes.map(j=>junctions[j].owner)}))')
    .filter(({i})=>base.Objects[i].ObjectID===id);
