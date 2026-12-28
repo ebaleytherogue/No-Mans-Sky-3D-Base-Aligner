@@ -2,18 +2,71 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const template=fs.readFileSync(path.join(__dirname,'nms_base_editor.html'),'utf8').match(/<script>([\s\S]*)<\/script>/)[1].replace('/*EDITOR_GPU*/',fs.readFileSync(path.join(__dirname,'editor_gpu.js'),'utf8'));
 const part=(id,p)=>({ObjectID:id,Position:p,Up:[0,2,0],At:[0,0,3],UserData:{keep:42}});
 const fixture=()=>({Owner:{UID:'synthetic'},Position:[1,2,3],Forward:[0,0,1],GalacticAddress:'test',Objects:[part('^BASE_FLAG',[0,0,0]),part('^FLOOR',[2,3,4]),part('^FLOOR',[8,9,10]),part('^OTHER',[-2,0,4])]});
-async function load(before=fixture(),after=null,models={},graphics=null){const els={},ctx=new Proxy({},{get:()=>()=>{}});let blob;
+async function load(before=fixture(),after=null,models={},graphics=null,prefs=null,storage=null){const els={},ctx=new Proxy({},{get:()=>()=>{}});let blob;
  const el=id=>els[id]??={value:['mode'].includes(id)?'orbit':0,checked:true,disabled:false,style:{},options:[],showModal(){this.open=true},close(){this.open=false;this.onclose?.();const listener=this.closeListener;this.closeListener=null;listener?.()},addEventListener(type,listener){if(type==='close')this.closeListener=listener;else (this.listeners??={})[type]=listener},append(o){this.options.push(o)},replaceChildren(){this.options=[]},clientWidth:900,clientHeight:700,getContext:kind=>kind==='webgl2'?graphics:ctx};
  const animation=[];let clock=0;
- const s={requestAnimationFrame:fn=>animation.push(fn),performance:{now:()=>clock},document:{getElementById:el,createElement:()=>({click(){},append(){}})},window:{devicePixelRatio:1,addEventListener(){}},Blob,URL:{createObjectURL(b){blob=b;return 'test'},revokeObjectURL(){}},setTimeout(){},console};vm.createContext(s);
- vm.runInContext(template.replace('/*BASE_DATA*/null',JSON.stringify({before,after,models})).replace('(async()=>{await initialize(DATA.after','globalThis.editorReady=(async()=>{await initialize(DATA.after'),s);
+ const s={requestAnimationFrame:fn=>animation.push(fn),performance:{now:()=>clock},document:{getElementById:el,createElement:()=>({click(){},append(){}})},window:{devicePixelRatio:1,addEventListener(){},localStorage:storage},Blob,URL:{createObjectURL(b){blob=b;return 'test'},revokeObjectURL(){}},setTimeout(){},console};vm.createContext(s);
+ vm.runInContext(template.replace('/*VIEWER_PREFS*/null',JSON.stringify(prefs)).replace('/*BASE_DATA*/null',JSON.stringify({before,after,models})).replace('(async()=>{await initialize(DATA.after','globalThis.editorReady=(async()=>{await initialize(DATA.after'),s);
  const editor={e:expr=>vm.runInContext(expr,s),els,getBlob:()=>blob,tick:(ms=16)=>{clock+=ms;const frames=animation.splice(0);frames.forEach(fn=>fn())}};
  if(els.changedReferenceDialog?.open){els.changedReferenceList.value='0';els.acceptChangedReference.onclick()}
- await s.editorReady;return editor;}
+ await s.editorReady;if(prefs===null&&!storage)editor.e("$('lockBase').checked=false;lockChanged()");return editor;}
 const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(a)){assert.equal(a.length,b.length);a.forEach((v,i)=>near(v,b[i]))}else assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`)};
 (async()=>{
  const mesh={vertices:[[0,0,0],[1,0,0],[0,1,0]],indices:[0,1,2]};
  const {mockGL}=require('./test_editor_gpu.cjs');
+ const memory=new Map(), storage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};
+ const locked=await load(fixture(),null,{FLOOR:mesh},null,null,storage);
+ const originalLocked=json(locked.e('result()'));
+ assert.equal(locked.els.lockBase.checked,true);assert.equal(locked.els.rememberDisplay.checked,false);assert.equal(locked.els.display.value,'points');
+ locked.e("$('tx').value=9;$('tx').oninput();$('apply').onclick();applyManualMovement();$('reset').onclick();$('undo').onclick();$('redo').onclick()");
+ assert.deepEqual(json(locked.e('result()')),originalLocked);
+ assert.equal(locked.els.tx.disabled,true);assert.equal(locked.els.apply.disabled,true);
+ locked.e("$('mode').value='move';canvas.onpointerdown({button:0,pointerId:1,clientX:10,clientY:10});canvas.onpointermove({clientX:20,clientY:30})");
+ assert.equal(locked.e('drag'),null);assert.deepEqual(json(locked.e('result()')),originalLocked);
+ locked.e("$('mode').value='rotate';canvas.onpointerdown({button:0,pointerId:1,clientX:10,clientY:10})");
+ assert.equal(locked.e('drag'),null);assert.deepEqual(json(locked.e('result()')),originalLocked);
+
+ locked.e("$('selective').checked=true;changeScope();changeMembers(new Set([1]));$('hideLogic').checked=true;draw();camera.yaw+=1;draw()");
+ assert.deepEqual(json(locked.e('result()')),originalLocked);assert.equal(locked.e('members.has(1)'),true);
+ locked.e("$('lockBase').checked=false;lockChanged();$('tx').value=4;$('tx').oninput()");
+ const pending=json(locked.e('result()'));assert.notDeepEqual(pending,originalLocked);
+ locked.e("$('lockBase').checked=true;lockChanged()");
+ assert.deepEqual(json(locked.e('result()')),pending);assert.throws(()=>locked.e('exportText()'),/Unlock/);
+ locked.e("$('lockBase').checked=false;lockChanged();$('apply').onclick();$('lockBase').checked=true;lockChanged()");
+ assert.deepEqual(JSON.parse(locked.e('exportText()')),pending);
+ locked.e("$('rememberDisplay').checked=true;$('rememberDisplay').onchange();$('display').value='shapes';$('display').onchange()");
+ const noMesh=await load(fixture(),null,{},null,null,storage);
+ assert.equal(noMesh.els.display.value,'points');assert.equal(noMesh.els.rememberDisplay.checked,true);
+ const remembered=await load(fixture(),null,{FLOOR:mesh},null,null,storage);
+ assert.equal(remembered.els.display.value,'shapes');assert.equal(remembered.els.lockBase.checked,true);
+ remembered.e("$('rememberDisplay').checked=false;$('rememberDisplay').onchange();$('lockBase').checked=false;lockChanged()");
+ assert.equal(remembered.els.display.value,'shapes');
+ const next=await load(fixture(),null,{FLOOR:mesh},null,null,storage);
+ assert.equal(next.els.display.value,'points');assert.equal(next.els.lockBase.checked,false);
+ const corrected=fixture();corrected.Objects[1].Position[0]+=5;
+ const pairedLocked=await load(fixture(),corrected,{},null,{locked:true});
+ const priorPaired=json(pairedLocked.e('result()'));
+ pairedLocked.e("$('apply').onclick();$('tx').value=5;$('tx').oninput();$('selective').checked=true;changeScope();changeMembers(new Set([1,2]));$('apply').onclick()");
+ assert.deepEqual(json(pairedLocked.e('result()')),priorPaired);
+ pairedLocked.e("$('lockBase').checked=false;lockChanged();$('apply').onclick()");
+ const committedMeasured=json(pairedLocked.e('result()'));
+ assert.notDeepEqual(committedMeasured,priorPaired);
+ pairedLocked.e("$('lockBase').checked=true;lockChanged();changeMembers(new Set([2]));$('apply').onclick()");
+ assert.deepEqual(JSON.parse(pairedLocked.e('exportText()')),committedMeasured);
+ pairedLocked.e("$('lockBase').checked=false;lockChanged()");
+ assert.deepEqual(json(pairedLocked.e('result()')),committedMeasured);
+
+ const browse=await load(fixture(),null,{FLOOR:mesh},null,{locked:true,remember:true,display:'shapes'});
+ const browserFiles="[{name:'other.nmsbase',text:async()=>JSON.stringify({...DATA.before,Name:'Other',Objects:[...DATA.before.Objects,DATA.before.Objects[1]]})},{name:'bad.nmsbase',text:async()=>'{'}]";
+ await browse.e('browseFiles('+browserFiles+",'folder')");
+ assert.equal(browse.e('browseRecords.length'),1);assert.match(browse.e('browseRecords[0].label'),/Other.*5 parts.*other.nmsbase/);
+ assert.equal(browse.e('DATA.before.Objects.length'),4);
+ await browse.e('openBrowsedEntry(browseRecords[0])');
+ assert.equal(browse.e('DATA.before.Objects.length'),5);assert.equal(browse.els.lockBase.checked,true);assert.equal(browse.els.display.value,'shapes');
+ await browse.e("browseFiles([{name:'save.json',text:async()=>JSON.stringify({BaseContext:{PlayerStateData:{PersistentPlayerBases:[DATA.before,{Name:'invalid'}]}}})}],'gamesave')");
+ assert.equal(browse.e('browseRecords.length'),1);assert.match(browse.e('browseRecords[0].label'),/save.json.*base #1/);
+ console.log('Standalone folder and gamesave parsing, saved counts, cancellation isolation and reopening passed.');
+ console.log('Viewer preference defaults, persistence, missing models, locked movement and pending/committed export passed.');
  const graphics=mockGL(),g=await load(fixture(),null,{FLOOR:mesh},graphics.gl);
  const original=json(g.e('result()'));
  g.e("$('display').value='shapes';draw()");

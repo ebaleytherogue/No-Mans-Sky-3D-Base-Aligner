@@ -14,14 +14,14 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QInputDialog, QSizePolicy,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox, QPushButton, QInputDialog, QSizePolicy,
     QRadioButton, QVBoxLayout,
 )
 
 from nms_base_align import read_base, validate_base_data
 from nms_base_align_3d import (
     AlignmentError, changed_reference_pairs, reference_pairs, render_editor_data,
-    default_models_folder, model_folder_valid,
+    default_models_folder, model_folder_valid, frame, is_wiring, validate,
 )
 from companion_handoff import (
     activate_foreground, is_snapshot_destination, launch_replicator,
@@ -33,6 +33,70 @@ VIEWER = QUrl("aligner://viewer/index.html")
 BASE_FILTER = "NMSE base exports (*.nmsbase *.json);;All files (*)"
 MODELS_PREFERENCE = "preferences/3d_object_models_location"
 REPLICATOR_PREFERENCE = "preferences/replicator_location"
+VIEWER_PREFERENCE = "preferences/viewer_settings"
+
+
+def viewer_preferences(settings):
+    try:
+        raw = json.loads(settings.value(VIEWER_PREFERENCE, "{}", type=str))
+    except (ValueError, TypeError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    return {"locked": raw.get("locked") is not False,
+            "remember": raw.get("remember") is True,
+            "display": "shapes" if raw.get("display") == "shapes" else "points"}
+
+
+def validate_browsable(base):
+    validate(base, base)
+    for obj in base["Objects"]:
+        if obj["ObjectID"] == "^BASE_FLAG" or is_wiring(obj):
+            continue
+        try:
+            frame(obj)
+            return
+        except AlignmentError:
+            continue
+    raise AlignmentError("No part has a usable orientation for a manual pivot.")
+
+
+def base_entries(path, kind):
+    """Return validated records, exact source paths and individual read failures."""
+    path = Path(path)
+    entries, errors = [], []
+    if kind == "folder":
+        files = sorted((p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".nmsbase"),
+                       key=lambda p: p.name.casefold())
+    elif kind == "base":
+        files = [path]
+    else:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        records = [(None, data)] if isinstance(data, dict) and isinstance(data.get("Objects"), list) else find_gamesave_bases(data)
+        for index, base in records:
+            try:
+                validate_base_data(base, path.name if index is None else f"{path.name}: base #{index + 1}")
+                validate_browsable(base)
+                entries.append((path, base, index))
+            except (AlignmentError, ValueError, TypeError) as exc:
+                errors.append(str(exc))
+        return entries, errors
+    for file in files:
+        try:
+            base = read_base(file)
+            validate_browsable(base)
+            entries.append((file, base, None))
+        except (AlignmentError, OSError, ValueError, TypeError) as exc:
+            errors.append(f"{file.name}: {exc}")
+    return entries, errors
+
+
+def entry_label(entry):
+    path, base, index = entry
+    name = base_name(base) or (path.stem if index is None else f"Unnamed base {index + 1}")
+    identity = path.name if index is None else f"{path.name} / base #{index + 1}"
+    return f"{name} | {len(base['Objects']):,} parts | {identity}"
+
 
 
 def normalize_model_folder(folder):
@@ -74,6 +138,21 @@ class ViewerContent(QWebEngineUrlSchemeHandler):
 
 
 class ViewerPage(QWebEnginePage):
+    def javaScriptConsoleMessage(self, level, message, line_number, source_id):
+        settings = getattr(self, "viewer_preferences_settings", None)
+        prefix = "NMS_VIEWER_PREFS:"
+        if settings is not None and message.startswith(prefix) and self.url() == VIEWER:
+            try:
+                value = json.loads(message[len(prefix):])
+                if (type(value.get("locked")) is bool and type(value.get("remember")) is bool
+                        and value.get("display") in ("points", "shapes")):
+                    settings.setValue(VIEWER_PREFERENCE, json.dumps(value))
+                    settings.sync()
+            except (ValueError, TypeError, AttributeError):
+                pass
+            return
+        super().javaScriptConsoleMessage(level, message, line_number, source_id)
+
     def acceptNavigationRequest(self, url, navigation_type, is_main_frame):
         return is_main_frame and url == VIEWER
 
@@ -100,7 +179,9 @@ class AlignerWindow(QMainWindow):
         self.profile.downloadRequested.connect(self.save_export)
 
         self.view = QWebEngineView(self)
-        self.view.setPage(ViewerPage(self.profile, self.view))
+        page = ViewerPage(self.profile, self.view)
+        page.viewer_preferences_settings = self.settings
+        self.view.setPage(page)
         self.setCentralWidget(self.view)
         self.view.load(VIEWER)
         self.restore_window_location()
@@ -265,33 +346,12 @@ class AlignerWindow(QMainWindow):
             self.refresh_handoff_action()
 
     def open_base(self, paired):
-        source_kind = "base"
         if not paired:
-            source_kind = self.choose_single_base_source()
-            if source_kind is None:
-                return
-
-        if source_kind == "gamesave":
-            preference_key = "preferences/gamesave_files_location"
-            start_folder = self.folder_value(preference_key)
-            file_filter = "Gamesave JSON (*.json);;All files (*)"
-            title = "Open gamesave file"
-        else:
-            preference_key = "preferences/base_files_location"
-            start_folder = self.folder_value(preference_key, "folders/open")
-            file_filter = BASE_FILTER
-            title = "Open Before base" if paired else "Open single base file"
-
-        before, _ = QFileDialog.getOpenFileName(
-            self, title, start_folder, file_filter
-        )
+            return self.browse_single_base()
+        start_folder = self.folder_value("preferences/base_files_location", "folders/open")
+        before, _ = QFileDialog.getOpenFileName(self, "Open Before base", start_folder, BASE_FILTER)
         if not before:
             return
-        selected_folder = str(Path(before).parent)
-        # When the gamesave folder has not been set (or no longer exists), the
-        # first selected gamesave establishes it regardless of the remember toggle.
-        if source_kind == "gamesave" and not self.folder_value(preference_key):
-            self.settings.setValue(preference_key, selected_folder)
         try:
             before_base, before_label = self.load_selected_base(Path(before))
         except (AlignmentError, OSError, ValueError) as exc:
@@ -369,17 +429,114 @@ class AlignerWindow(QMainWindow):
         except (AlignmentError, OSError, ValueError) as exc:
             QMessageBox.warning(self, "Cannot open base", str(exc))
             return
-        if self.remember_browsed_locations() and (paired or source_kind == "base"):
-            most_recent_folder = Path(after or before).parent
-            self.settings.setValue("preferences/base_files_location", str(most_recent_folder))
-        elif self.remember_browsed_locations() and source_kind == "gamesave":
-            self.settings.setValue(preference_key, selected_folder)
-        self.install_editor(html, before_label, model_warnings, (before, after))
+        if self.remember_browsed_locations():
+            self.settings.setValue("preferences/base_files_location", str(Path(after or before).parent))
+        self.replace_editor(html, before_label, model_warnings, (before, after))
+
+    def replace_editor(self, html, label, warnings, paths):
+        if not getattr(self, "_input_paths", ()):
+            self.install_editor(html, label, warnings, paths)
+            return
+        generation = self._editor_generation
+
+        def review(snapshot):
+            if generation != self._editor_generation:
+                return
+            # A valid saved export matching the current geometry is not unsaved work.
+            if isinstance(snapshot, str) and self._last_saved_export:
+                try:
+                    if self._last_saved_export.read_text(encoding="utf-8") == snapshot:
+                        self.install_editor(html, label, warnings, paths)
+                        return
+                except (OSError, UnicodeError):
+                    pass
+            if snapshot is False or QMessageBox.question(
+                self, "Replace current base?", "Open another base? Unsaved adjustments will be lost.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            ) == QMessageBox.StandardButton.Yes:
+                self.install_editor(html, label, warnings, paths)
+
+        self.view.page().runJavaScript(
+            "typeof replacementSnapshot === 'function' ? replacementSnapshot() : null", review)
+
+    def browse_single_base(self):
+        kind = self.choose_single_base_source()
+        if kind is None:
+            return
+        key = "preferences/gamesave_files_location" if kind == "gamesave" else "preferences/base_files_location"
+        initial = self.folder_value(key, None if kind == "gamesave" else "folders/open")
+        if kind == "folder":
+            selected = QFileDialog.getExistingDirectory(self, "Choose folder of base files", initial)
+        else:
+            selected, _ = QFileDialog.getOpenFileName(
+                self, "Choose gamesave JSON" if kind == "gamesave" else "Choose single base file", initial,
+                "Gamesave JSON (*.json)" if kind == "gamesave" else BASE_FILTER)
+        if not selected:
+            return
+        try:
+            entries, errors = base_entries(selected, kind)
+            if errors:
+                QMessageBox.warning(self, "Some bases could not be opened", "\n".join(errors[:10]))
+            if not entries:
+                QMessageBox.information(self, "No bases found", "No valid selectable bases were found in this source.")
+                return
+            entry = self.choose_base_entry(entries)
+            if entry is None:
+                return
+            path, base, _ = entry
+            label = path.name
+            warnings = []
+            html = render_editor_data(base, None, reference_pairs(base, base),
+                                      {"before": label, "after": ""},
+                                      models_folder=self.folder_preference(MODELS_PREFERENCE),
+                                      on_model_warning=warnings.append)
+        except (AlignmentError, OSError, ValueError, TypeError, RecursionError) as exc:
+            QMessageBox.warning(self, "Cannot open base", str(exc))
+            return
+        folder = Path(selected) if kind == "folder" else Path(selected).parent
+        if self.remember_browsed_locations() or (kind == "gamesave" and not initial):
+            self.settings.setValue(key, str(folder))
+        self.replace_editor(html, label, warnings, (path,))
+
+    def choose_base_entry(self, entries):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Browse and Preview Bases")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Select a base to open. Counts include every saved object entry."))
+        search = QLineEdit(dialog)
+        search.setPlaceholderText("Filter by base name or filename")
+        layout.addWidget(search)
+        choices = QListWidget(dialog)
+        for entry in entries:
+            choices.addItem(entry_label(entry))
+        layout.addWidget(choices)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Open | QDialogButtonBox.StandardButton.Cancel)
+        open_button = buttons.button(QDialogButtonBox.StandardButton.Open)
+
+        def filter_entries(text):
+            for i in range(choices.count()):
+                choices.item(i).setHidden(text.casefold() not in choices.item(i).text().casefold())
+            visible = next((i for i in range(choices.count()) if not choices.item(i).isHidden()), -1)
+            choices.setCurrentRow(visible)
+            open_button.setEnabled(visible >= 0)
+
+        search.textChanged.connect(filter_entries)
+        choices.setCurrentRow(0)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        choices.itemDoubleClicked.connect(lambda _item: dialog.accept())
+        layout.addWidget(buttons)
+        dialog.resize(850, 400)
+        if dialog.exec() != QDialog.DialogCode.Accepted or choices.currentRow() < 0:
+            return None
+        return entries[choices.currentRow()]
 
     def install_editor(self, html, before_label, model_warnings, paths):
         self._input_paths = tuple(Path(path).resolve() for path in paths if path)
         self._last_saved_export = None
         self._editor_generation = getattr(self, "_editor_generation", 0) + 1
+        html = html.replace("/*VIEWER_PREFS*/null", json.dumps(viewer_preferences(self.settings)), 1)
         self.content.html = html.encode("utf-8")
         self.view.reload()
         self.refresh_handoff_action()
@@ -450,7 +607,7 @@ class AlignerWindow(QMainWindow):
                 base_type = base_type.get("PersistentBaseTypes", "")
             if isinstance(base_type, str) and base_type:
                 name = f"{name} — {base_type}"
-            choices.addItem(f"{name} (base #{index + 1})", index)
+            choices.addItem(f"{name} | {len(base.get('Objects', [])) if isinstance(base.get('Objects'), list) else 0:,} parts | {path.name} / base #{index + 1}", index)
         layout.addWidget(choices)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dialog.accept)
@@ -473,10 +630,12 @@ class AlignerWindow(QMainWindow):
         dialog.setWindowTitle("Open Single Base")
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Choose the source for the single base:", dialog))
-        base_file = QRadioButton("From Single Base File", dialog)
-        gamesave_file = QRadioButton("From Gamesave File", dialog)
+        base_file = QRadioButton("Single base file (.nmsbase)", dialog)
+        folder_files = QRadioButton("Folder of base files", dialog)
+        gamesave_file = QRadioButton("Gamesave JSON file", dialog)
         base_file.setChecked(True)
         layout.addWidget(base_file)
+        layout.addWidget(folder_files)
         layout.addWidget(gamesave_file)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dialog
@@ -487,10 +646,10 @@ class AlignerWindow(QMainWindow):
         dialog.adjustSize()
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None
-        return "gamesave" if gamesave_file.isChecked() else "base"
+        return "gamesave" if gamesave_file.isChecked() else "folder" if folder_files.isChecked() else "base"
 
     def request_export(self):
-        self.view.page().runJavaScript("document.getElementById('download')?.click()")
+        self.view.page().runJavaScript("typeof requestViewerExport === 'function' && requestViewerExport()")
 
     def request_send_to_replicator(self):
         """Reuse a saved export only if it still matches the current exportable base."""

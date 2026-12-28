@@ -43,6 +43,11 @@ class ModelPreferencesTests(unittest.TestCase):
             open_base = desktop.AlignerWindow.open_base
             load_selected_base = desktop.AlignerWindow.load_selected_base
             install_editor = desktop.AlignerWindow.install_editor
+            browse_single_base = desktop.AlignerWindow.browse_single_base
+            def choose_base_entry(self, entries):
+                return entries[0]
+            def replace_editor(self, *args):
+                self.install_editor(*args)
             def refresh_handoff_action(self):
                 pass
             def choose_single_base_source(self):
@@ -106,6 +111,72 @@ class ModelPreferencesTests(unittest.TestCase):
         self.assertEqual(self.host.settings.value(desktop.MODELS_PREFERENCE), str(self.root / 'missing'))
         self.dialog(lambda dialog: dialog.findChild(QLineEdit, 'modelsLocation').clear())
         self.assertEqual(self.host.settings.value(desktop.MODELS_PREFERENCE), '')
+
+    def test_three_sources_counts_starting_folders_and_cancel(self):
+        base_dir = self.root / "bases"
+        save_dir = self.root / "saves"
+        other_dir = self.root / "other"
+        for folder in (base_dir, save_dir, other_dir):
+            folder.mkdir()
+        base = fixture()
+        base["Name"] = "First base"
+        other = copy.deepcopy(base)
+        other["Name"] = "Second base"
+        other["Objects"].append(copy.deepcopy(other["Objects"][1]))
+        file = other_dir / "Z.nmsbase"
+        file.write_text(json.dumps(base), encoding="utf-8")
+        (other_dir / "a.nmsbase").write_text(json.dumps(other), encoding="utf-8")
+        (other_dir / "bad.nmsbase").write_text("not JSON", encoding="utf-8")
+        save = other_dir / "save.json"
+        save.write_text(json.dumps({"BaseContext": {"PlayerStateData": {
+            "PersistentPlayerBases": [base, other, {"Name": "bad"}]}}}), encoding="utf-8")
+        self.host.settings.setValue("preferences/base_files_location", str(base_dir))
+        self.host.settings.setValue("preferences/gamesave_files_location", str(save_dir))
+        self.host.settings.setValue("preferences/remember_browsed_locations", True)
+        records, errors = desktop.base_entries(other_dir, "folder")
+        self.assertEqual([r[0].name for r in records], ["a.nmsbase", "Z.nmsbase"])
+        self.assertEqual(len(errors), 1)
+        self.assertIn(f"{len(other['Objects'])} parts", desktop.entry_label(records[0]))
+        self.assertIn("a.nmsbase", desktop.entry_label(records[0]))
+        records, errors = desktop.base_entries(save, "gamesave")
+        self.assertEqual([r[2] for r in records], [0, 1])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("save.json / base #2", desktop.entry_label(records[1]))
+        for kind, target, start, expected in (
+            ("base", file, base_dir, base), ("folder", other_dir, other_dir, other),
+            ("gamesave", save, save_dir, base)):
+            with patch.object(self.host, "choose_single_base_source", return_value=kind), \
+                    patch.object(desktop.QFileDialog, "getOpenFileName", return_value=(str(target), "")) as files, \
+                    patch.object(desktop.QFileDialog, "getExistingDirectory", return_value=str(target)) as folders, \
+                    patch.object(desktop.QMessageBox, "warning"):
+                self.host.open_base(False)
+                self.assertEqual((folders if kind == "folder" else files).call_args.args[2], str(start))
+            self.assertEqual(payload(self.host.content.html.decode("utf-8"))["before"], expected)
+        previous = self.host.content.html
+        with patch.object(self.host, "choose_single_base_source", return_value="folder"), \
+                patch.object(desktop.QFileDialog, "getExistingDirectory", return_value=str(other_dir)), \
+                patch.object(desktop.QMessageBox, "warning"), \
+                patch.object(self.host, "choose_base_entry", return_value=None):
+            self.host.open_base(False)
+        self.assertEqual(self.host.content.html, previous)
+        with patch.object(self.host, "choose_single_base_source", return_value="folder"), \
+                patch.object(desktop.QFileDialog, "getExistingDirectory", return_value=str(base_dir)), \
+                patch.object(desktop.QMessageBox, "information") as info:
+            self.host.open_base(False)
+            info.assert_called_once()
+        self.assertEqual(self.host.content.html, previous)
+
+    def test_viewer_preference_defaults_and_storage(self):
+        self.assertEqual(desktop.viewer_preferences(self.host.settings),
+                         {"locked": True, "remember": False, "display": "points"})
+        for invalid in ("null", "[]", "{", '{"locked":"false"}'):
+            self.host.settings.setValue(desktop.VIEWER_PREFERENCE, invalid)
+            self.assertTrue(desktop.viewer_preferences(self.host.settings)["locked"])
+        chosen = {"locked": False, "remember": True, "display": "shapes"}
+        self.host.settings.setValue(desktop.VIEWER_PREFERENCE, json.dumps(chosen))
+        self.host.settings.sync()
+        fresh = QSettings(str(self.ini), QSettings.Format.IniFormat)
+        self.assertEqual(desktop.viewer_preferences(fresh), chosen)
 
     def test_new_single_and_paired_loads_use_current_preference(self):
         first = make_library(self.root / 'first')

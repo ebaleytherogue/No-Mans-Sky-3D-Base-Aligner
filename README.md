@@ -29,7 +29,7 @@ Visit the 'Releases' section (right frame of GitHub) and grab this version, as i
 
 ## Browser features
 
-Whole-base alignment is the default; the Base Computer stays fixed. The viewer opens with **Drag action** set to **Orbit camera**. In single-file mode, the **Alignment scope** controls remain available. When Selective Alignment is enabled, applying movement moves only the selected construction pieces; choose **Move whole base** to return to whole-base scope. In two-file mode, the measured X/Y/Z translation and rotation options control the correction calculated from the two exports. The editor includes a selectable pivot, Undo, Redo, Reset, camera presets, and downloadable exports.
+Whole-base alignment is the default scope; the Base Computer stays fixed. **Lock Base in Place** is on by default. Uncheck it intentionally before translating, rotating, applying measured alignment, or undoing/resetting geometry. The lock persists across Windows sessions and in standalone HTML where browser storage is available. You may still inspect, select and export committed adjustments while locked; unlock to apply or export pending movement. The viewer opens with **Drag action** set to **Orbit camera**. In single-file mode, the **Alignment scope** controls remain available. When Selective Alignment is enabled, applying movement moves only the selected construction pieces; choose **Move whole base** to return to whole-base scope. In two-file mode, the measured X/Y/Z translation and rotation options control the correction calculated from the two exports. The editor includes a selectable pivot, Undo, Redo, Reset, camera presets, and downloadable exports.
 
 Check **Enable Selective Alignment** to select pieces with a rectangle, circle, or individual clicks. Add/remove selection controls refine membership; camera changes preserve it. Electrical wires (`^U_POWERLINE`), short-range teleporter cables (`^U_PORTALLINE`), and supply pipes (`^U_PIPELINE`) are excluded from selection. Matched endpoints follow their sockets when attached objects move. Free ends and unattached junctions stay fixed during selective movement. If a single-file move affects an unresolved connection, **Cancel** leaves the move unapplied and **Move anyway** applies it while preserving the unresolved record.
 
@@ -59,3 +59,7 @@ Use **Ground Reference** in either viewer mode to compare part heights against a
 See the [Run Guide](NMS_Base_Aligner_Run_Guide.md) for preparation, commands, editor controls, alignment limits, and developer checks.
 
 [AI Disclosure](AI_Disclosure.md)
+
+### Viewer browsing and display
+
+The Windows **Open single base** picker supports individual base files, folders of .nmsbase files and decoded gamesave JSON, with saved object counts before opening. The standalone generated HTML has a **Browse and Preview Bases** button for local file and folder selection where supported; it cannot use Windows preference folders or load additional mesh files automatically. **Remember display setting** is unchecked by default; enable it to remember Points or Shapes. A base without usable meshes falls back to Points without clearing the remembered Shapes preference.

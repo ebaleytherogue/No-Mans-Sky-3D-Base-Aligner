@@ -66,7 +66,7 @@ def main():
             app.quit()
             return
         page.runJavaScript("""(()=>{try{
-          $('display').value='shapes';$('renderer').value='gpu';
+          if($('lockBase').checked)$('lockBase').click();$('display').value='shapes';$('renderer').value='gpu';
           camera.yaw=0;camera.pitch=0;camera.center=[0,0,0];camera.zoom=70;camera.pan=[0,0];
           $('tx').value=3;draw();
           if(!gpu)return JSON.stringify({error:gpuFailure||'No GPU renderer'});

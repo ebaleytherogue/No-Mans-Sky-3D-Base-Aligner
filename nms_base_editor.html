@@ -2,9 +2,28 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NMS Base — 3D alignment editor</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101820;color:#e6edf5;font:15px system-ui}main{display:grid;grid-template-columns:340px 1fr;height:100vh}aside{padding:22px;overflow:auto;background:#182430}h1{font-size:23px;margin:0 0 14px}p{line-height:1.5;color:#bbcbd9}label{display:block;margin:12px 0}button,select,input{font:inherit;color:inherit;background:#273b4b;border:1px solid #698091;border-radius:5px;padding:8px;max-width:100%}button{cursor:pointer;margin:4px 0}button.primary{background:#245b8b;width:100%}select{width:100%}input[type=number]{width:86px}.row{display:flex;gap:6px;align-items:center}canvas{width:100%;height:100%;display:block;touch-action:none}section{position:relative;min-width:0;min-height:0}section canvas{position:absolute;inset:0}#backdrop,#gpuView{pointer-events:none;visibility:hidden}#view{z-index:2}.legend,.filenames{z-index:3}.legend,.filenames{position:absolute;top:12px;pointer-events:none;background:#101820dd;padding:10px;border-radius:6px}.legend{left:16px}.filenames{right:16px;max-width:48%;text-align:right;white-space:pre-line;overflow-wrap:anywhere}#status{white-space:pre-line}small{color:#b2c4d3}button:disabled{opacity:.4;cursor:default}dialog{background:#182430;color:#e6edf5;border:1px solid #698091;border-radius:8px;width:min(620px,90vw)}dialog::backdrop{background:#0009}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}section{height:65vh}aside{overflow:visible}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#101820;color:#e6edf5;font:15px system-ui}main{display:grid;grid-template-columns:340px 1fr;height:100vh}aside{padding:22px;overflow:auto;background:#182430}h1{font-size:23px;margin:0 0 14px}p{line-height:1.5;color:#bbcbd9}label{display:block;margin:12px 0}button,select,input{font:inherit;color:inherit;background:#273b4b;border:1px solid #698091;border-radius:5px;padding:8px;max-width:100%}button{cursor:pointer;margin:4px 0}button.primary{background:#245b8b;width:100%}select{width:100%}input[type=number]{width:86px}.row{display:flex;gap:6px;align-items:center}canvas{width:100%;height:100%;display:block;touch-action:none}section{position:relative;min-width:0;min-height:0}section canvas{position:absolute;inset:0}#backdrop,#gpuView{pointer-events:none;visibility:hidden}#view{z-index:2}.legend,.filenames{z-index:3}.legend,.filenames{position:absolute;top:12px;pointer-events:none;background:#101820dd;padding:10px;border-radius:6px}.legend{left:16px}.filenames{right:16px;max-width:48%;text-align:right;white-space:pre-line;overflow-wrap:anywhere}#status{white-space:pre-line}small{color:#b2c4d3}button:disabled{opacity:.4;cursor:default}dialog{background:#182430;color:#e6edf5;border:1px solid #698091;border-radius:8px;width:min(620px,90vw)}dialog::backdrop{background:#0009}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}section{height:65vh}aside{overflow:visible}}
 </style>
 <main><aside><h1>Align your base</h1><p>Adjust one export manually, or add an After export to follow a corrected part. The Base Computer stays fixed.</p>
+<label>Display <select id="display"><option value="points">Points</option><option id="shapesMode" value="shapes" disabled>Shapes</option></select></label>
+<label><input id="rememberDisplay" type="checkbox"> Remember display setting</label>
+<fieldset><legend>Rendering</legend>
+<label>Shapes renderer <select id="renderer"><option value="auto">Automatic (GPU preferred)</option><option value="gpu">WebGL 2</option><option value="canvas">Canvas (compatibility)</option></select></label>
+<label>GPU resolution <select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option></select></label>
+<small id="diagnostics" aria-live="polite"></small><br><button id="benchmark">Benchmark (3 seconds)</button> <small id="benchmarkResult"></small>
+</fieldset>
+<p id="basePartCount" aria-live="polite"></p>
+<button id="browseBase" type="button" hidden>Browse and Preview Bases</button>
+<dialog id="browseDialog">
+<h2>Browse and Preview Bases</h2>
+<label>Source <select id="browseKind"><option value="base">Single base file (.nmsbase)</option><option value="folder">Folder of base files</option><option value="gamesave">Gamesave JSON file</option></select></label>
+<label>Browse <input id="browseFile" type="file" accept=".nmsbase,.json"></label>
+<label hidden>Folder <input id="browseFolder" type="file" webkitdirectory multiple hidden></label>
+<label>Base <select id="browseEntries" size="6"></select></label>
+<p id="browseStatus" role="status"></p>
+<button id="browseOpen" type="button" disabled>Open selected base</button>
+<form method="dialog"><button>Cancel</button></form>
+</dialog>
 <label>Add After file <input id="afterFile" type="file" accept=".nmsbase,.json"></label>
 <p id="calibrationInfo" role="status"></p>
 <fieldset id="referenceMovement"><legend>Apply measured movement</legend><div class="row"><label><input id="mx" type="checkbox" checked> X</label><label><input id="my" type="checkbox" checked> Y</label><label><input id="mz" type="checkbox" checked> Z</label></div>
@@ -46,10 +65,6 @@
 </div></fieldset>
 <label>Drag action <select id="mode"><option value="select">Select pieces</option><option value="orbit" selected>Orbit camera</option><option value="pan">Pan camera</option><option value="rotate">Rotate base on selected axis</option><option value="move">Move base on selected axis</option><option value="ground">Move ground plane</option></select></label>
 <button id="resetView" type="button">Reset View</button>
-<label>Display <select id="display"><option value="points">Points</option><option id="shapesMode" value="shapes" disabled>Shapes</option></select></label>
-<label>Shapes renderer <select id="renderer"><option value="auto">Automatic (GPU preferred)</option><option value="gpu">WebGL 2</option><option value="canvas">Canvas (compatibility)</option></select></label>
-<label>GPU resolution <select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option></select></label>
-<small id="diagnostics" aria-live="polite"></small><br><button id="benchmark">Benchmark (3 seconds)</button> <small id="benchmarkResult"></small>
 <label>Adjustment axis <select id="axis"><option value="0">X · pitch</option><option value="1">Y · yaw</option><option value="2">Z · roll</option></select></label>
 <small>Drag to adjust. Scroll to zoom. Click a visible original part to select an eligible reference. Right-drag pans.</small>
 <label>Rotation about reference (degrees)</label><div class="row"><label>X <input id="rx" type="number" step="0.1" value="0"></label><label>Y <input id="ry" type="number" step="0.1" value="0"></label><label>Z <input id="rz" type="number" step="0.1" value="0"></label></div>
@@ -59,6 +74,8 @@
 <label><input id="proposed" type="checkbox" checked> Show proposed (blue)</label>
 <label><input id="hideElectrical" type="checkbox"> Hide electrical and supply connections</label>
 <label><input id="hideLogic" type="checkbox"> Hide electrical logic objects</label>
+<label><input id="lockBase" type="checkbox" checked> Lock Base in Place</label>
+<small id="lockInfo" role="status"></small>
 <fieldset><legend>Ground Reference</legend>
 <small>Y = 0 is the Base Computer's base-local elevation. Both planes are visual guides only. Terrain elevation has not been measured.</small>
 <label><input id="showGround" type="checkbox" checked> Show ground plane</label>
@@ -88,7 +105,46 @@
 </aside><section><canvas id="backdrop" aria-hidden="true"></canvas><canvas id="gpuView" aria-hidden="true"></canvas><canvas id="view" aria-label="Rotatable base position overlay"></canvas><div class="legend">● Gray: original · Blue: proposed<br>● Green: reference · Orange: fixed computer<br>● Yellow: selected · Purple: crossing wire · Red: unresolved<br>Reference axes: X red · Y green · Z blue<div id="groundLegend"></div></div><div class="filenames" id="filenames" aria-live="polite"></div></section></main>
 <script>
 'use strict';
+const HOST_PREFS=/*VIEWER_PREFS*/null;
 const DATA=/*BASE_DATA*/null;
+const PREF_KEY='nms-aligner-viewer-v1';
+function loadViewerPrefs(){
+ let raw=HOST_PREFS;
+ if(raw===null)try{raw=JSON.parse(window.localStorage.getItem(PREF_KEY))}catch{}
+ return {locked:raw?.locked!==false,remember:raw?.remember===true,display:raw?.display==='shapes'?'shapes':'points'};
+}
+const viewerPrefs=loadViewerPrefs();
+function saveViewerPrefs(){
+ if(HOST_PREFS!==null){console.info('NMS_VIEWER_PREFS:'+JSON.stringify(viewerPrefs));return}
+ try{window.localStorage.setItem(PREF_KEY,JSON.stringify(viewerPrefs))}catch{}
+}
+function movementLocked(){return viewerPrefs.locked}
+function allowMovement(){
+ if(!movementLocked())return true;
+ $('lockInfo').textContent='Base is locked. Uncheck Lock Base in Place to make adjustments.';
+ return false;
+}
+let lockedPreview=null,lockedSelection=null,lockedReport=null,lockedPending=false,lockedInvalid=false;
+function lockChanged(){
+ if($('lockBase').checked===movementLocked())return;
+ if($('lockBase').checked){
+  try{
+   lockedPreview=result();lockedReport={...connectionReport};
+   lockedPending=values().some(v=>v!==0)||(pendingMovement()&&scope&&members.size&&hiddenMembers.size);
+   lockedInvalid=scope&&((DATA.after&&!members.size)||connectionReport.unresolved>0);
+   lockedSelection={scope,members:new Set(members),hidden:new Set(hiddenMembers),active:applied||values().some(v=>v!==0)};
+  }catch(e){lockedPreview=clone(displayResult||baseline);lockedReport={...connectionReport};lockedPending=true;lockedInvalid=true;lockedSelection={scope,members:new Set(members),hidden:new Set(hiddenMembers),active:true};drag=null}
+  drag=null;
+ }else if(lockedSelection?.active){
+  // A selection made while locked must not silently alter an existing transformation.
+  scope=lockedSelection.scope;members=lockedSelection.members;hiddenMembers=lockedSelection.hidden;
+  $('selective').checked=scope;
+ }
+ viewerPrefs.locked=$('lockBase').checked;
+ if(!movementLocked()){lockedPreview=null;lockedSelection=null;lockedReport=null;lockedPending=false;lockedInvalid=false}
+ saveViewerPrefs();buildConnections();statusResult=null;displayResult=null;draw();
+}
+
 function updateFilenames(){const files=DATA.filenames||{};const labels=[];if(files.before)labels.push(DATA.after?'Before: '+files.before:files.before);if(files.after)labels.push('After: '+files.after);$('filenames').textContent=labels.join('\n')}
 const $=id=>document.getElementById(id), clone=x=>JSON.parse(JSON.stringify(x));
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]);
@@ -222,7 +278,7 @@ function buildConnections(){
  if(!n.ambiguous){label.textContent+=n.owner!==null?'Automatically follows '+DATA.before.Objects[n.owner].ObjectID+' #'+n.owner+' ('+n.key+')':n.ends===1?'Existing free end — stays fixed':'Existing wire junction — stays fixed';host.append(label);return}
  const sel=document.createElement('select');
  [['unresolved','Resolve attachment'],['fixed','Keep fixed'],['move','Move with selection'],...DATA.before.Objects.map((o,i)=>[String(i),o.ObjectID+' #'+i]).filter(([i])=>!isWiring(DATA.before.Objects[Number(i)]))].forEach(([v,text])=>{const opt=document.createElement('option');opt.value=v;opt.textContent=text;sel.append(opt)});
- sel.value=bindings[j];sel.onchange=()=>{remember();bindings[j]=sel.value;draw()};label.append(sel);host.append(label)});
+ sel.value=bindings[j];sel.disabled=movementLocked();sel.onchange=()=>{if(!allowMovement()){sel.value=bindings[j];return}remember();bindings[j]=sel.value;draw()};label.append(sel);host.append(label)});
 }
 function selectiveMovement(){return scope&&(!!DATA.after||members.size>0)}
 function needsMovementScope(){return !DATA.after&&scope&&!members.size}
@@ -232,8 +288,13 @@ function selectionInfo(){
  $('selectionTools').hidden=!scope;$('selectionCount').textContent=members.size+' selected pieces'+(hiddenMembers.size?' · '+hiddenMembers.size+' hidden logic device(s) awaiting review':'');
  const blocked=needsMovementScope();
  $('moveWholeBase').hidden=!blocked;
- for(const id of fields)$(id).disabled=blocked;
+ for(const id of fields)$(id).disabled=blocked||movementLocked();
  $('apply').disabled=DATA.after?calibrationIndex===null||(scope&&!members.size):blocked||!values().every(Number.isFinite)||values().every(v=>v===0);
+ $('apply').disabled=$('apply').disabled||movementLocked();
+ for(const id of ['rotate','move']){const option=Array.from($('mode').options).find(o=>o.value===id);if(option)option.disabled=movementLocked()}
+ if(movementLocked()&&['move','rotate'].includes($('mode').value))$('mode').value='orbit';
+ $('lockInfo').textContent=movementLocked()?(lockedPending?'Locked: pending movement cannot be applied or exported. Unlock to continue.':lockedSelection?.active?'Locked: committed geometry is preserved. The movement scope will be restored on unlock.':'Locked: camera and selection remain available.'): 'Unlocked: movement is enabled.';
+ $('reset').disabled=movementLocked();
  $('apply').textContent=DATA.after?'Align rest of base to corrected reference':'Apply Measured Movement';
 }
 function rebuildScope(){const old=[...pivot],v=values();if(DATA.after)makeBaseline();const r=v.slice(0,3);setValues([...r,...add(v.slice(3),sub(sub(old,euler(old,r)),sub(pivot,euler(pivot,r))))])}
@@ -242,8 +303,8 @@ function showSelectionFeedback(message=''){
  feedback.textContent=message;
  feedback.hidden=!message;
 }
-function changeScope(){remember();scope=$('selective').checked;showSelectionFeedback();rebuildScope();draw()}
-function changeMembers(next,hidden=new Set()){remember();members=next;hiddenMembers=hidden;showSelectionFeedback();rebuildScope();draw()}
+function changeScope(){if(movementLocked()){scope=$('selective').checked;draw();return}remember();scope=$('selective').checked;showSelectionFeedback();rebuildScope();draw()}
+function changeMembers(next,hidden=new Set()){if(movementLocked()){members=next;hiddenMembers=hidden;draw();return}remember();members=next;hiddenMembers=hidden;showSelectionFeedback();rebuildScope();draw()}
 // Keep area hits by object index, even if the view or filter changes later.
 function reviewHiddenMovement(needed,action){
  if(!needed||!scope||!members.size||!hiddenMembers.size){action(null);return}
@@ -251,7 +312,7 @@ function reviewHiddenMovement(needed,action){
  const counts=new Map();for(const i of hiddenMembers){const name=logicNames[partType(DATA.before.Objects[i])];counts.set(name,(counts.get(name)||0)+1)}
  $('hiddenMovementText').textContent=hiddenMembers.size+' electrical logic device(s) were hidden when selected by area and may be left behind if you proceed.';
  const list=$('hiddenMovementCounts');list.replaceChildren();for(const [name,count] of counts){const li=document.createElement('li');li.textContent=name+': '+count;list.append(li)}
- const choose=include=>{if(!dialog.open)return;dialog.close();const prior=snapshot();if(include){members=new Set([...members,...hiddenMembers]);rebuildScope()}hiddenMembers=new Set();showSelectionFeedback();draw();action(prior)};
+ const choose=include=>{if(!dialog.open||!allowMovement())return;dialog.close();const prior=snapshot();if(include){members=new Set([...members,...hiddenMembers]);rebuildScope()}hiddenMembers=new Set();showSelectionFeedback();draw();action(prior)};
  $('includeHidden').onclick=()=>choose(true);$('excludeHidden').onclick=()=>choose(false);dialog.showModal();
 }
 function measuredMoves(o){
@@ -341,7 +402,7 @@ function updateControls(){
  $('apply').disabled=calibrationIndex===null;
  $('apply').title=!DATA.after?'Apply the entered movement and rotation.':calibrationIndex===null?detection.message:'Apply the selected measured correction; manual adjustments are preserved.';
  selectionInfo();
- for(const id of ['mx','my','mz','measuredRotation'])$(id).disabled=calibrationIndex===null;
+ for(const id of ['mx','my','mz','measuredRotation'])$(id).disabled=calibrationIndex===null||movementLocked();
 }
 function values(){return fields.map(id=>Number($(id).value))}
 function setValues(v){fields.forEach((id,i)=>$(id).value=v[i])}
@@ -390,9 +451,15 @@ async function initialize(after,initial=false,selectedReference=null){
  return true;
 }
 function euler(v,r){let [x,y,z]=v;let [a,b,c]=r.map(d=>d*Math.PI/180);[y,z]=[y*Math.cos(a)-z*Math.sin(a),y*Math.sin(a)+z*Math.cos(a)];[x,z]=[x*Math.cos(b)+z*Math.sin(b),-x*Math.sin(b)+z*Math.cos(b)];return [x*Math.cos(c)-y*Math.sin(c),x*Math.sin(c)+y*Math.cos(c),z]}
-function result(){const v=needsMovementScope()?[0,0,0,0,0,0]:values();if(!v.every(Number.isFinite))throw Error('Enter finite numbers in every adjustment field.');const output=clone(baseline),r=v.slice(0,3),t=v.slice(3);if(v.every(x=>x===0)){if(DATA.after&&scope)return connectOutput(output);connectionReport={internal:0,crossing:0,fixed:0,unresolved:0};return output;}output.Objects.forEach((o,i)=>{if(!movable(i)||(selectiveMovement()&&isWiring(o)))return;o.Position=add(add(euler(sub(o.Position,pivot),r),pivot),t);o.Up=euler(o.Up,r);o.At=euler(o.At,r)});return selectiveMovement()?connectOutput(output):output}
+function result(){
+ if(movementLocked()){
+  if(lockedPreview){connectionReport={...lockedReport};return clone(lockedPreview)}
+  connectionReport={internal:0,crossing:0,fixed:0,unresolved:0};return clone(baseline)
+ }
+ const v=needsMovementScope()?[0,0,0,0,0,0]:values();if(!v.every(Number.isFinite))throw Error('Enter finite numbers in every adjustment field.');const output=clone(baseline),r=v.slice(0,3),t=v.slice(3);if(v.every(x=>x===0)){if(DATA.after&&scope)return connectOutput(output);connectionReport={internal:0,crossing:0,fixed:0,unresolved:0};return output;}output.Objects.forEach((o,i)=>{if(!movable(i)||(selectiveMovement()&&isWiring(o)))return;o.Position=add(add(euler(sub(o.Position,pivot),r),pivot),t);o.Up=euler(o.Up,r);o.At=euler(o.At,r)});return selectiveMovement()?connectOutput(output):output}
 let displayResult=null,displayKey=null,displayBaseline=null,displayBefore=null,displayWires=null,displayAfter=null,displayReport=null;
 function previewResult(){
+ if(movementLocked()&&lockedPreview){connectionReport={...lockedReport};return lockedPreview}
  const key=JSON.stringify([values(),pivot,scope,[...members],bindings]);
  if(displayResult&&displayKey===key&&displayBaseline===baseline&&displayBefore===DATA.before&&displayAfter===DATA.after&&displayWires===wireNodes){
   connectionReport={...displayReport};return displayResult
@@ -611,8 +678,8 @@ const nextStatusKey=JSON.stringify([options(),selected,applied,scope,[...members
 if(statusResult!==out||statusKey!==nextStatusKey){statusResult=out;statusKey=nextStatusKey;
 let max=0,changed=false;out.Objects.forEach((o,i)=>{if(o.ObjectID===FLAG)return;const source=DATA.before.Objects[i];max=Math.max(max,Math.hypot(...sub(o.Position,source.Position)));if(!sameGeometry(o,source))changed=true});
 let measured='No measured reference correction.';if(calibrationIndex!==null){const a=DATA.before.Objects[calibrationIndex],b=DATA.after.Objects[detection.map[calibrationIndex]],r=rotation(a,b),angle=Math.acos(Math.max(-1,Math.min(1,(r[0][0]+r[1][1]+r[2][2]-1)/2)))*180/Math.PI;const o=options(),delta=sub(b.Position,a.Position);measured='Measured movement XYZ: '+delta.map(v=>v.toFixed(3)).join(', ')+' units; rotation '+angle.toFixed(3)+'°.\nNext alignment: '+['X','Y','Z'].filter((_,k)=>o.axes[k]).map((name)=>name+' '+delta[['X','Y','Z'].indexOf(name)].toFixed(3)).join(', ')+(o.axes.some(Boolean)?' units. ':'No movement. ')+(o.rotate?'Full measured rotation.':'No rotation.');}
-$('status').textContent=(applied?'Reference correction applied.':'Manual editing.')+'\n'+measured+'\nManual rotation XYZ: '+values().slice(0,3).join(', ')+'°; movement XYZ: '+values().slice(3).join(', ')+'.\n'+out.Objects.length+' parts · largest movement '+max.toFixed(3)+' units.\n'+(!changed?'No meaningful geometric change.\n':'')+'Base Computer unchanged. Rotation order: X, then Y, then Z.';lastValues=values();$('download').disabled=scope&&((DATA.after&&!members.size)||connectionReport.unresolved>0);
-if(selectiveMovement())$('status').textContent+='\nSelective alignment: '+members.size+' pieces. Connections: '+connectionReport.internal+' internal, '+connectionReport.crossing+' crossing, '+connectionReport.fixed+' fixed, '+connectionReport.unresolved+' unresolved.'+(connectionReport.unresolved?(DATA.after?' Review ambiguous attachments or collapsed wires before export.':' Apply measured movement to review unresolved connections, or review the connection attachments.') : '')+' Existing free ends preserved: '+junctions.filter(n=>n.owner===null&&!n.ambiguous&&n.ends===1).length+'.';$('download').title=changed?'Download proposed base':'No meaningful geometric change';$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length;updateControls();}
+$('status').textContent=(applied?'Reference correction applied.':'Manual editing.')+'\n'+measured+'\nManual rotation XYZ: '+values().slice(0,3).join(', ')+'°; movement XYZ: '+values().slice(3).join(', ')+'.\n'+out.Objects.length+' parts · largest movement '+max.toFixed(3)+' units.\n'+(!changed?'No meaningful geometric change.\n':'')+'Base Computer unchanged. Rotation order: X, then Y, then Z.';lastValues=values();$('download').disabled=movementLocked()?(lockedPending||lockedInvalid):scope&&((DATA.after&&!members.size)||connectionReport.unresolved>0);
+if(selectiveMovement())$('status').textContent+='\nSelective alignment: '+members.size+' pieces. Connections: '+connectionReport.internal+' internal, '+connectionReport.crossing+' crossing, '+connectionReport.fixed+' fixed, '+connectionReport.unresolved+' unresolved.'+(connectionReport.unresolved?(DATA.after?' Review ambiguous attachments or collapsed wires before export.':' Apply measured movement to review unresolved connections, or review the connection attachments.') : '')+' Existing free ends preserved: '+junctions.filter(n=>n.owner===null&&!n.ambiguous&&n.ends===1).length+'.';$('download').title=changed?'Download proposed base':'No meaningful geometric change';$('undo').disabled=movementLocked()||!history.length;$('redo').disabled=movementLocked()||!redoHistory.length;updateControls();}
 const elapsed=now()-began,backend=accelerated?'WebGL 2'+(gpu.software?' (software)':''):'Canvas 2D';
 $('diagnostics').textContent=backend+(accelerated?' | '+accelerated.geometries+' cached meshes, '+accelerated.calls+' draw calls, '+accelerated.triangles.toLocaleString()+' submitted triangles':'')+(gpuAdapter?' | '+gpuAdapter:'')+(gpuFailure&&$('display').value==='shapes'?' | Fallback: '+gpuFailure:!accelerated&&gpu?.software&&$('renderer').value==='auto'&&$('display').value==='shapes'?' | Software WebGL detected; using compatibility renderer':'')+' | '+elapsed.toFixed(1)+' ms CPU frame';
 if(benchmark){
@@ -623,21 +690,22 @@ if(benchmark){
  else{camera.yaw=benchmark.yaw+duration*.0007;redraw()}
 }
 }catch(e){statusResult=null;cancelBenchmark();gpuCanvas.style.visibility=backdrop.style.visibility='hidden';$('status').textContent=e.message;$('download').disabled=true}}
-function select(index){if(index===selected)return;remember();const old=[...pivot],v=values();selected=index;pivot=[...baseline.Objects[pair()[0]].Position];const r=v.slice(0,3),t=add(v.slice(3),sub(sub(old,euler(old,r)),sub(pivot,euler(pivot,r))));setValues([...r,...t]);choose();draw()}
+function select(index){if(index===selected)return;if(!movementLocked())remember();const old=[...pivot],v=values();selected=index;pivot=[...baseline.Objects[pair()[0]].Position];const r=v.slice(0,3),t=add(v.slice(3),sub(sub(old,euler(old,r)),sub(pivot,euler(pivot,r))));setValues([...r,...t]);choose();draw()}
 if(!DATA)throw Error('Generate an editor using one base export, optionally followed by an After export.');
 $('reference').onchange=()=>select(Number($('reference').value));
 $('apply').onclick=()=>{
- if($('apply').disabled)return;
+ if(!allowMovement()||$('apply').disabled)return;
  if(!DATA.after){reviewHiddenMovement(pendingMovement(),applyManualMovement);return}
  if(calibrationIndex===null)return;const o=options();
  reviewHiddenMovement(measuredMoves(o)||pendingMovement(),prior=>{
+  if(!allowMovement())return;
   if(applied&&JSON.stringify(o)===JSON.stringify(appliedOptions)){if(prior){remember(prior);draw()}return}
   remember(prior||snapshot());const old=[...pivot],v=values();applied=true;appliedOptions=o;makeBaseline();const r=v.slice(0,3),t=add(v.slice(3),sub(sub(old,euler(old,r)),sub(pivot,euler(pivot,r))));setValues([...r,...t]);draw();
  });
 };
- $('afterFile').onchange=async()=>{try{const file=$('afterFile').files[0];if(!file)return;const after=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(!await initialize(after))return;DATA.filenames=DATA.filenames||{};DATA.filenames.after=file.name;updateFilenames();bindings={};buildConnections();draw()}catch(e){$('calibrationInfo').textContent=e.message}finally{$('afterFile').value=''}};
+ $('afterFile').onchange=async()=>{try{const file=$('afterFile').files[0];if(!file)return;if(movementLocked()&&(lockedSelection?.active||applied)){ $('calibrationInfo').textContent='Unlock the base before replacing the After reference of an adjusted base.';return}const after=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(!await initialize(after))return;lockedPreview=null;lockedSelection=null;lockedReport=null;lockedPending=false;lockedInvalid=false;DATA.filenames=DATA.filenames||{};DATA.filenames.after=file.name;updateFilenames();bindings={};buildConnections();draw()}catch(e){$('calibrationInfo').textContent=e.message}finally{$('afterFile').value=''}};
 ['mx','my','mz','measuredRotation'].forEach(id=>$(id).onchange=draw);
-fields.forEach(id=>{$(id).oninput=()=>{remember({...snapshot(),values:[...lastValues]});draw()}});
+fields.forEach(id=>{$(id).oninput=()=>{if(!allowMovement()){setValues(lastValues);return}remember({...snapshot(),values:[...lastValues]});draw()}});
 function restore(s){
  showSelectionFeedback();
  scope=s.scope;members=new Set(s.members);hiddenMembers=new Set(s.hiddenMembers||[]);bindings=s.bindings;$('selective').checked=scope;
@@ -646,7 +714,7 @@ function restore(s){
  setOptions(s.options);setValues(s.values);buildConnections();populate();choose();draw();
 }
 function applyManualMovement(prior=null){
- if($('apply').disabled)return;
+ if(!allowMovement()||$('apply').disabled)return;
  const output=result();
  if(output.Objects.some(o=>geometry.some(k=>!o[k].every(Number.isFinite)))){
   if(prior)restore(prior);
@@ -654,6 +722,7 @@ function applyManualMovement(prior=null){
   return;
  }
  const commit=()=>{
+  if(!allowMovement())return;
   remember({... (prior||snapshot()),values:[0,0,0,0,0,0]});baseline=output;pivot=[...baseline.Objects[pair()[0]].Position];setValues([0,0,0,0,0,0]);
   bindings={};buildConnections();draw();
  };
@@ -664,15 +733,23 @@ function applyManualMovement(prior=null){
  $('moveAnyway').onclick=()=>{accepted=true;dialog.close();commit()};
  dialog.showModal();
 }
-$('undo').onclick=()=>{if(history.length){redoHistory.push(snapshot());restore(history.pop())}};
-$('redo').onclick=()=>{if(redoHistory.length){history.push(snapshot());restore(redoHistory.pop())}};
-$('reset').onclick=()=>{remember();applied=false;appliedOptions=null;setValues([0,0,0,0,0,0]);makeBaseline();if(!DATA.after){bindings={};buildConnections()}draw()};
-// The library can be valid but have no renderable matches for this base.
-$('shapesMode').disabled=!DATA.before.Objects.some(o=>{
- if(isWiring(o)||!DATA.models||!Object.hasOwn(DATA.models,partType(o)))return false;
- try{return frame(o).every(v=>v.every(Number.isFinite))}catch{return false}
-});
-['original','proposed','mode','axis','display'].forEach(id=>$(id).onchange=draw);
+$('undo').onclick=()=>{if(allowMovement()&&history.length){redoHistory.push(snapshot());restore(history.pop())}};
+$('redo').onclick=()=>{if(allowMovement()&&redoHistory.length){history.push(snapshot());restore(redoHistory.pop())}};
+$('reset').onclick=()=>{if(!allowMovement())return;remember();applied=false;appliedOptions=null;setValues([0,0,0,0,0,0]);makeBaseline();if(!DATA.after){bindings={};buildConnections()}draw()};
+$('rememberDisplay').checked=viewerPrefs.remember;
+$('rememberDisplay').onchange=()=>{viewerPrefs.remember=$('rememberDisplay').checked;if(viewerPrefs.remember)viewerPrefs.display=$('display').value;saveViewerPrefs()};
+$('display').onchange=()=>{if($('display').value==='shapes'&&$('shapesMode').disabled){$('display').value='points';draw();return}if(viewerPrefs.remember){viewerPrefs.display=$('display').value;saveViewerPrefs()}draw()};
+$('lockBase').checked=viewerPrefs.locked;$('lockBase').onchange=lockChanged;
+function refreshBaseDisplay(){
+ $('basePartCount').textContent=DATA.before.Objects.length.toLocaleString()+' saved base parts';
+ $('shapesMode').disabled=!DATA.before.Objects.some(o=>{
+  if(isWiring(o)||!DATA.models||!Object.hasOwn(DATA.models,partType(o)))return false;
+  try{return frame(o).every(v=>v.every(Number.isFinite))}catch{return false}
+ });
+ $('display').value=viewerPrefs.remember&&viewerPrefs.display==='shapes'&&!$('shapesMode').disabled?'shapes':'points';
+}
+refreshBaseDisplay();
+['original','proposed','mode','axis'].forEach(id=>$(id).onchange=draw);
 $('fit').onclick=fit;['top','front','side'].forEach((id,i)=>$(id).onclick=()=>{cancelBenchmark();camera.yaw=[0,0,Math.PI/2][i];camera.pitch=[Math.PI/2,0,0][i];draw()});
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
@@ -683,6 +760,7 @@ canvas.onpointerdown=e=>{
   $('mode').value=mode;
  }
  const adjustsBase=mode==='rotate'||mode==='move';
+ if(adjustsBase&&!allowMovement())return;
  if(adjustsBase&&needsMovementScope()){
   showSelectionFeedback('Select pieces or choose Move whole base.');
   return;
@@ -709,6 +787,7 @@ canvas.onpointermove=e=>{
  }else if(drag.mode==='pan'){
   camera.pan[0]+=dx;camera.pan[1]+=dy;
  }else if(drag.mode==='rotate'||drag.mode==='move'){
+  if(!allowMovement()){drag=null;return}
   const v=[...drag.v],k=Number($('axis').value)+(drag.mode==='move'?3:0);
   v[k]+=(e.clientX-drag.startX-e.clientY+drag.startY)*(drag.mode==='move'?1/camera.zoom:.3);
   setValues(v);
@@ -755,19 +834,28 @@ canvas.onwheel=e=>{
  camera.pan=camera.pan.map((pan,i)=>pan+(pointer[i]-center[i]-pan)*(1-ratio));
  redraw();
 };
+function replacementSnapshot(){
+ try{
+  if(result().Objects.every((o,i)=>geometry.every(k=>stable(o[k])===stable(DATA.before.Objects[i][k]))))return false;
+  return handoffSnapshot();
+ }catch{return null}
+}
+function requestViewerExport(){if(movementLocked()&&(lockedPending||lockedInvalid)){allowMovement();return}if(!$('download').disabled)$('download').click()}
 function exportText(){
+ if(movementLocked()&&(lockedPending||(!lockedPreview&&values().some(v=>v!==0))))throw Error('Unlock the base to apply or export pending movement.');
+ if(movementLocked()&&lockedInvalid)throw Error('Unlock the base to resolve the pending alignment or connections.');
  const out=result();
- if(scope&&((DATA.after&&!members.size)||connectionReport.unresolved))throw Error('Select pieces and resolve all connection attachments before export.');
+ if(!movementLocked()&&scope&&((DATA.after&&!members.size)||connectionReport.unresolved))throw Error('Select pieces and resolve all connection attachments before export.');
  if(out.Objects.some(o=>['Position','Up','At'].some(k=>!o[k].every(Number.isFinite))))throw Error('Adjustment is too large. Enter smaller values.');
  return JSON.stringify(out,null,2)+'\n';
 }
 // Desktop can reuse a saved file only when its contents match the current valid export.
 // Do not bypass a pending hidden-device review or change editing state.
 function handoffSnapshot(){
- if($('download').disabled||(pendingMovement()&&scope&&members.size&&hiddenMembers.size))return null;
+ if($('download').disabled||(!movementLocked()&&pendingMovement()&&scope&&members.size&&hiddenMembers.size))return null;
  try{return exportText()}catch(e){return null}
 }
-$('download').onclick=()=>reviewHiddenMovement(pendingMovement(),prior=>{try{if(prior)remember(prior);const blob=new Blob([exportText()],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Adjusted Base.nmsbase';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){$('status').textContent=e.message}finally{if(prior){$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length}}});
+$('download').onclick=()=>reviewHiddenMovement(!movementLocked()&&pendingMovement(),prior=>{try{if(prior)remember(prior);const blob=new Blob([exportText()],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Adjusted Base.nmsbase';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){$('status').textContent=e.message}finally{if(prior){$('undo').disabled=movementLocked()||!history.length;$('redo').disabled=movementLocked()||!redoHistory.length}}});
 $('partQuery').value='';
  $('partQuery').oninput=draw;
  $('partMatches').onchange=()=>focusFrom('partMatches');
@@ -803,6 +891,66 @@ $('partQuery').value='';
   if(part&&Number.isFinite(part.Position[1]))setGroundY(part.Position[1]);
  };
 let openingCamera=clone(camera);
+let browseRecords=[],browseGeneration=0;
+function gamesaveCollection(value){
+ if(!value||typeof value!=='object')return null;
+ if(!Array.isArray(value)&&value.PersistentPlayerBases&&typeof value.PersistentPlayerBases==='object')return value.PersistentPlayerBases;
+ for(const child of Object.values(value)){const found=gamesaveCollection(child);if(found)return found}
+ return null;
+}
+function browseEntry(base,file,index=null){
+ validateBase(base);
+ for(const key of ['Position','Forward'])if(!Array.isArray(base[key])||base[key].length!==3||!base[key].every(Number.isFinite))throw Error('Base identity field '+key+' is missing or invalid.');
+ if(!base.Objects.some(o=>o.ObjectID!==FLAG&&!isWiring(o)&&(()=>{try{frame(o);return true}catch{return false}})()))throw Error('No part has a usable orientation for a manual pivot.');
+ const name=typeof base.Name==='string'?base.Name:base.Name?.Value;
+ return {base,file,index,label:(name||file)+' | '+base.Objects.length.toLocaleString()+' parts | '+file+(index===null?'':' / base #'+index)};
+}
+async function browseFiles(files,kind){
+ const generation=++browseGeneration;const entries=[],errors=[];
+ $('browseOpen').disabled=true;$('browseEntries').replaceChildren();$('browseStatus').textContent='Reading bases…';
+ for(const file of Array.from(files).sort((a,b)=>a.name.localeCompare(b.name))){
+  if(kind==='folder'&&(!/\.nmsbase$/i.test(file.name)||(file.webkitRelativePath||'').split('/').length>2))continue;
+  try{
+   const value=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+   if(kind==='gamesave'&&!Array.isArray(value?.Objects)){
+    const collection=gamesaveCollection(value);
+    if(!collection)throw Error('No PersistentPlayerBases collection found.');
+    for(const [key,base] of Object.entries(collection)){
+     try{entries.push(browseEntry(base,file.name,Number.isFinite(Number(key))?Number(key)+1:entries.length+1))}catch(e){errors.push(file.name+': '+e.message)}
+    }
+   }else entries.push(browseEntry(value,file.name));
+  }catch(e){errors.push(file.name+': '+e.message)}
+ }
+ if(generation!==browseGeneration)return;
+ browseRecords=entries;
+ for(let i=0;i<entries.length;i++){const option=document.createElement('option');option.value=String(i);option.textContent=entries[i].label;$('browseEntries').append(option)}
+ if(entries.length)$('browseEntries').value='0';
+ $('browseOpen').disabled=!entries.length;
+ $('browseStatus').textContent=(entries.length?entries.length+' selectable base(s).':'No valid bases found.')+(errors.length?' '+errors.length+' invalid record(s): '+errors.slice(0,3).join('; '):'');
+}
+async function openBrowsedEntry(entry){
+ if(!entry)return;
+ if(replacementSnapshot()!==false&&!window.confirm('Open another base? Unsaved adjustments will be lost.'))return;
+ cancelBenchmark();drag=null;scope=false;members=new Set();hiddenMembers=new Set();bindings={};focusedPart=null;
+ lockedPreview=null;lockedSelection=null;lockedReport=null;lockedPending=false;lockedInvalid=false;
+ DATA.before=entry.base;DATA.after=null;DATA.pairs=[];DATA.selectedReference=null;DATA.filenames={before:entry.file,after:''};
+ history.length=0;redoHistory.length=0;setValues([0,0,0,0,0,0]);$('selective').checked=false;$('mode').value='orbit';
+ await initialize(null,true);buildConnections();ground.y=0;$('groundY').value=0;refreshBaseDisplay();updateFilenames();showSelectionFeedback();
+ displayResult=null;statusResult=null;fit();openingCamera=clone(camera);$('browseDialog').close();
+}
+if(HOST_PREFS===null&&window.location?.protocol!=='aligner:'&&window.location){
+ $('browseBase').hidden=false;
+ $('browseBase').onclick=()=>{$('browseDialog').showModal()};
+ $('browseKind').onchange=()=>{
+  const kind=$('browseKind').value;$('browseFile').parentElement.hidden=kind==='folder';$('browseFolder').parentElement.hidden=kind!=='folder';$('browseFolder').hidden=kind!=='folder';
+  $('browseFile').accept=kind==='gamesave'?'.json':'.nmsbase,.json';
+  $('browseFile').value='';$('browseFolder').value='';browseGeneration++;browseRecords=[];$('browseEntries').replaceChildren();$('browseOpen').disabled=true;$('browseStatus').textContent='';
+ };
+ $('browseFile').onchange=()=>browseFiles($('browseFile').files,$('browseKind').value);
+ $('browseFolder').onchange=()=>browseFiles($('browseFolder').files,'folder');
+ $('browseOpen').onclick=()=>openBrowsedEntry(browseRecords[Number($('browseEntries').value)]);
+}
+
 window.addEventListener('pointerdown',e=>{if(e.target!==$('benchmark')&&benchmark){cancelBenchmark();redraw()}},true);
 window.addEventListener('keydown',e=>{if(e.target!==$('benchmark')&&benchmark){cancelBenchmark();redraw()}},true);
 window.addEventListener('resize',draw);updateFilenames();(async()=>{await initialize(DATA.after,true,DATA.selectedReference);buildConnections();fit();openingCamera=clone(camera)})();

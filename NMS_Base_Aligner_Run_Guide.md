@@ -116,6 +116,8 @@ py nms_base_align.py 3d "Before.nmsbase" -o "Preview.html"
 
 Supplying the same export twice remains supported, but is unnecessary. Open Preview.html and choose a manual rotation pivot from the dropdown or click an eligible original point. Entries include object indices so repeated IDs can be distinguished. Electrical wires, short-range teleporter cables, supply pipes, and the Base Computer are excluded from pivot choices.
 
+**Lock Base in Place** is checked by default and persists across sessions where preferences are available. Uncheck it before making geometry changes, including measured alignment, Undo, Redo and Reset to original. While locked, the camera, selection and visibility remain available. Previously committed geometry can be exported, but unapplied movement cannot. A different selection inspected while a pending or measured transformation is frozen does not change its original movement scope on unlock.
+
 In single-file mode, enter exact values under **Rotation about reference (degrees)** and **Movement in local game units**. The proposed layout updates as you edit. Click **Apply Measured Movement** to commit the preview and clear the adjustment fields for the next move. Use [Selective Alignment](#selective-alignment) to move specific pieces.
 
 ### Browser controls and export
@@ -128,7 +130,7 @@ For a valid calibration pair, **Align rest of base to corrected reference** appl
 
 The corrected reference itself retains its exact After geometry when it is in the moving scope, even when some measured components are disabled for the other pieces. A reference outside a selective selection remains in its original geometry. Calibration reference detection and the manual pivot are separate: choosing another pivot does not change which part supplied the measured correction.
 
-Inspect original gray and proposed blue points, the green reference, orange fixed computer, and orientation arrows. In selective mode, selected pieces are yellow and unselected pieces are subdued. Points mode shows part origins; Shapes mode adds compatible optional meshes.
+Inspect original gray and proposed blue points, the green reference, orange fixed computer, and orientation arrows. In selective mode, selected pieces are yellow and unselected pieces are subdued. Points mode shows part origins; Shapes mode adds compatible optional meshes. **Display** is near the top of the controls, above the renderer/quality/benchmark group. Enable **Remember display setting** to persist the mode; otherwise each new base opens in Points. If Shapes is remembered but unavailable, Points is shown without clearing the preference. Browser storage may be unavailable or scoped to the generated file; in that case the safe defaults apply. Adjustment axis, rotation and movement are just below Reset View.
 
 The **Drag action** defaults to **Orbit camera** when the editor opens. Drag in Orbit camera mode to look around; scroll to zoom or right-drag to pan. In Windows Portable, start a left drag with Ctrl held to switch between **Orbit camera** and **Pan camera**. The dropdown keeps the mode you just used after you release Ctrl. Top, Front, Side, and Fit control the camera only. Select **Rotate base on selected axis** or **Move base on selected axis**, choose X/Y/Z, then drag. Colored axis handles indicate the selected local axis. Numeric fields allow exact values. Manual rotation uses fixed local X, then Y, then Z axes about the manual pivot, followed by translation. Changing the pivot preserves the proposed layout instead of clearing adjustments.
 
@@ -170,7 +172,7 @@ The planes show estimated elevations. They use no measured terrain data, stay ou
 
 The **Alignment scope** fieldset remains available in single-file mode. Leave **Enable Selective Alignment** unchecked to move the whole construction using the existing rules, with the Base Computer fixed. Enable it when only an affected area needs correction; applying movement then moves only the selected construction pieces and leaves unselected pieces in place.
 
-1. Check **Enable Selective Alignment**, then choose **Select pieces** under **Drag action**.
+1. Uncheck **Lock Base in Place** before moving pieces. Check **Enable Selective Alignment**, then choose **Select pieces** under **Drag action**.
 2. Choose **Rectangle** or **Circle** and **Replace**, **Add**, or **Remove**. Draw around original object positions; the circle grows outward from the drag's starting point. A click picks the nearest eligible original point within the click tolerance.
 3. Inspect the yellow selection and selected-piece count. Use Add/Remove and individual clicks to refine it, or **Clear selection** to start again. Only eligible construction pieces can be selected. The Base Computer, wires, teleporter cables, and supply pipes are excluded.
 4. Check Top, Front, and Side views for overlapping objects. Shapes select through all depths; there is no depth/height filter. Membership stays attached to object indices when the camera or preview changes. Enable **Show original** to see the points used for selection.
@@ -289,3 +291,7 @@ node test_editor.cjs
 The browser smoke test uses a local Windows Chrome installation and Node 22+ with no npm dependencies. It creates synthetic fixtures and a temporary browser profile under the system temporary directory. It checks the real generated page, single-file generation, After-file loading, measured translation options, rotation, manual edits, undo/reset, download, rectangle/circle selection, camera-stable membership, and scope toggling. Set the `PYTHON` environment variable to the Python executable if `py` is unavailable.
 
 The Node logic regressions cover scope and export behavior in both modes, unselected geometry, electrical and teleporter endpoints, crossing connections under rotation, and the unresolved-connection warning, including Cancel, Move anyway, Undo, and Redo. Set `NMS_G007` to the path of the G007 hydroponics export to also run read-only checks for all three connection types. Socket regressions also cover offset sockets on rotated/scaled objects, shared socket junctions with small coordinate differences, fixed free ends during translation and rotation, and preservation of unaffected wires. The Python suite covers generation, calibration, identity validation, and geometry. These synthetic tests do not replace in-game validation.
+
+### Browsing additional standalone bases
+
+Use **Browse and Preview Bases** in the generated HTML for a single file, a folder (where the browser supports folder selection), or a decoded gamesave JSON. Select from the list with saved part counts before opening. The browser requires an explicit file/folder choice and cannot automatically start from Windows application preferences. Additional bases can use only compatible meshes already embedded in the original generated HTML; generate a fresh editor for full model coverage.

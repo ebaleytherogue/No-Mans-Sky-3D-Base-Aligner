@@ -27,7 +27,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spa
  assert.match(await evaluate("$('groundY').closest('fieldset').textContent"),/Base Computer.*Terrain elevation has not been measured/s);
  assert.equal(await evaluate("$('groundFromPart').disabled"),true);
  assert.equal(await evaluate("$('groundLegend').textContent"),'Ground plane Y = 0');
- await evaluate("$('apply').click()");
+ await evaluate("if($('lockBase').checked)$('lockBase').click();$('apply').click()");
  let out=await evaluate('result()');assert.deepEqual(out.Objects[0],before.Objects[0]);assert.deepEqual(out.Objects[1],after.Objects[1]);assert.deepEqual(out.Objects[2].Position,[2,5,0]);assert.deepEqual(out.Objects[2].Up,[-1,0,0]);
  const pairedOutput=out;
  await evaluate("focusPart(2);$('groundFromPart').click()");
@@ -94,6 +94,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spa
  await send('Page.navigate',{url:require('node:url').pathToFileURL(manual).href});
  for(let n=0;n<100;n++){if(await evaluate("document.readyState==='complete' && !!document.getElementById('reference')?.options.length"))break;await new Promise(r=>setTimeout(r,100))}
  assert.equal(await evaluate("$('apply').disabled"),true);assert.deepEqual((await evaluate('result()')).Objects,before.Objects);
+ await evaluate("if($('lockBase').checked)$('lockBase').click()");
  assert.equal(await evaluate("$('groundY').value"),'0');
  assert.equal(await evaluate("$('showLowerGround').checked"),false);
  const partClick=await evaluate("(()=>{const p=project(DATA.before.Objects[1].Position),r=canvas.getBoundingClientRect();return {x:r.left+p[0],y:r.top+p[1]}})()");

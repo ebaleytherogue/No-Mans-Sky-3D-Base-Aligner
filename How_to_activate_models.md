@@ -1,6 +1,6 @@
 # How to activate models in No Man’s Sky 3D Base Aligner
 
-The browser editor loads optional part meshes when the 3D generator creates an HTML file. After installing a compatible pack, generate a fresh viewer and select **Display → Shapes**. The generated HTML embeds the meshes it loaded and works offline.
+The browser editor loads optional part meshes when the 3D generator creates an HTML file. After installing a compatible pack, generate a fresh viewer and select **Display → Shapes**. The generated HTML embeds the meshes it loaded and works offline. If you browse another base within the generated HTML, only those already embedded meshes are available; generate a fresh editor to obtain the new base’s full model coverage.
 
 ## Where to get models
 
@@ -91,6 +91,8 @@ Open the newly generated HTML and switch **Display** from **Points** to **Shapes
 A matching part should show its mesh. Parts without a usable mesh still appear as points. If **Shapes** is disabled, check for an extra ZIP wrapper or a nested `models\models` folder, a mismatched part ID, or an invalid mesh or manifest. After fixing the pack, reopen the base in the Windows app or generate a fresh HTML file from Python. Older HTML previews keep the meshes embedded when they were generated.
 
 ### Accelerated Shapes rendering
+
+The **Display** selector is near the top of the control panel. **Remember display setting** is unchecked by default; enable it to retain Points or Shapes between openings. If remembered Shapes is unavailable for a base, Points is used without forgetting the preference.
 
 With **Display > Shapes**, **Shapes renderer** defaults to **Automatic (GPU preferred)**. Select **WebGL 2** to explicitly try that backend (including a reported software implementation), or **Canvas (compatibility)** to use the legacy renderer. Automatic falls back when WebGL 2 cannot initialize or reports a known software adapter. **GPU resolution** offers Low, Balanced (default), and High; this changes rendering resolution only. Diagnostics show the active backend, adapter when available, draw calls, triangles, and CPU frame submission time. The three-second **Benchmark** orbits the camera and restores its original angle on completion or cancellation; use the same scene and settings to compare renderers. A software adapter or CPU frame time is not a measurement of GPU execution time.
 
