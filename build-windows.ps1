@@ -71,6 +71,11 @@ VSVersionInfo(
         throw "PyInstaller failed with exit code $LASTEXITCODE."
     }
     $bundle = "dist/$name"
+    $handoffMarker = Join-Path $bundle "nms-base-handoff-v1.txt"
+    Set-Content -LiteralPath $handoffMarker -Value "NMS_BASE_HANDOFF_V1:aligner" -Encoding ASCII
+    if ((Get-Content -LiteralPath $handoffMarker -Raw).Trim() -ne "NMS_BASE_HANDOFF_V1:aligner") {
+        throw "Bundle contains an invalid companion hand-off protocol marker."
+    }
     foreach ($required in @("$name.exe", "_internal/nms_base_editor.html", "_internal/editor_gpu.js", "_internal/PySide6/QtWebEngineProcess.exe")) {
         if (!(Test-Path -LiteralPath "$bundle/$required" -PathType Leaf)) {
             throw "Bundle is missing $required."

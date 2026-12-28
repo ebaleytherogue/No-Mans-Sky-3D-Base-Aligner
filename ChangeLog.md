@@ -1,6 +1,17 @@
 # ChangeLog
 
-## Unreleased - targeting v1.3.0
+## Unreleased - targeting v1.4.0
+
+### Optional Base Replicator Companion Hand-Off
+
+The Windows applications can pass complete base files between one another without merging their workflows. In **File > Preferences**, configure **Location of NMS Base Replicator** to enable hand-off options when a compatible Replicator portable build is detected.
+
+- After a successful adjusted-base export, choose whether to send the saved file to Replicator as a source for a compatible workflow. **File > Send Base to NMS Base Replicator** also allows a later hand-off, reusing the last saved file only when it still matches the current exportable base; otherwise, save the current adjustment first.
+- Replicator can launch Aligner directly in Single Base mode with a complete .nmsbase file. Incoming hand-offs do not change normal browsing preferences, and the original application remains open.
+- Both applications continue to work independently. A compatible hand-off protocol marker is required; old, missing or incompatible companion builds do not enable the hand-off. Separate receiver windows protect active workflows and unsaved edits.
+- Hand-offs do not automatically modify gamesaves or replicate bases. The Aligner protects its opened input files and the Replicator's temporary snapshot folder from adjusted-export overwrites.
+
+## v1.3.0 - release date not recorded
 
 ### GPU-Accelerated 3D Shapes Rendering
 

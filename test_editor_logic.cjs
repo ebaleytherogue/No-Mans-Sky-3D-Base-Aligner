@@ -29,6 +29,7 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
  g.e("$('tx').value=4;$('tx').oninput()");assert.ok(graphics.uploads.length>uploadCount);assert.equal(g.e("gpu.layers.get('original')"),originalBatch);
  assert.deepEqual(json(g.e("DATA.before.Objects[1].Position")),original.Objects[1].Position);
  const moved=json(g.e('result()'));assert.notDeepEqual(moved,original);
+ assert.deepEqual(JSON.parse(g.e('handoffSnapshot()')),moved);
  g.e("$('undo').onclick()");assert.deepEqual(json(g.e('result()')),original);
  g.e("$('redo').onclick()");assert.deepEqual(json(g.e('result()')),moved);
  g.e("$('original').checked=false;draw();$('original').checked=true;draw()");
@@ -39,6 +40,7 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
  assert.equal(g.e('camera.yaw'),yaw);assert.match(g.els.benchmarkResult.textContent,/Canceled/);
  g.e("$('renderer').value='canvas';draw();$('download').onclick()");
  assert.deepEqual(JSON.parse(await g.getBlob().text()),moved);
+ assert.equal(await g.getBlob().text(),g.e('handoffSnapshot()'));
  g.e("$('renderer').value='gpu';draw();$('download').onclick()");
  assert.deepEqual(JSON.parse(await g.getBlob().text()),moved);
  g.els.gpuView.listeners.webglcontextlost({preventDefault(){}});
@@ -230,6 +232,7 @@ const json=x=>JSON.parse(JSON.stringify(x));const near=(a,b)=>{if(Array.isArray(
  area(t,'circle','add',530,350,538,350);assert.deepEqual(hiddenOf(t),[4,5]);
  t.e("$('top').onclick();$('hideLogic').checked=false;draw();$('ty').value=5;draw()");
  assert.deepEqual(hiddenOf(t),[4,5]);assert.equal(t.e('result().Objects[4].Position[1]'),0);
+ assert.equal(t.e('handoffSnapshot()'),null);
  t.e("$('apply').onclick()");assert.equal(t.els.hiddenMovementWarning.open,true);assert.match(t.els.hiddenMovementText.textContent,/2 electrical logic/);
  t.els.hiddenMovementWarning.close();assert.deepEqual(membersOf(t),[1]);assert.deepEqual(hiddenOf(t),[4,5]);assert.deepEqual(json(t.e('baseline')),b);
  t.e("$('apply').onclick();$('includeHidden').onclick()");assert.deepEqual(membersOf(t),[1,4,5]);assert.deepEqual(hiddenOf(t),[]);

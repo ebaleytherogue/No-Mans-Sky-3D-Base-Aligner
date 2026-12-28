@@ -42,6 +42,9 @@ class ModelPreferencesTests(unittest.TestCase):
             remember_browsed_locations = desktop.AlignerWindow.remember_browsed_locations
             open_base = desktop.AlignerWindow.open_base
             load_selected_base = desktop.AlignerWindow.load_selected_base
+            install_editor = desktop.AlignerWindow.install_editor
+            def refresh_handoff_action(self):
+                pass
             def choose_single_base_source(self):
                 return 'base'
 
@@ -76,8 +79,7 @@ class ModelPreferencesTests(unittest.TestCase):
         with patch.object(desktop.QFileDialog, 'getExistingDirectory', return_value=library.as_posix()):
             def browse(dialog):
                 field = dialog.findChild(QLineEdit, 'modelsLocation')
-                buttons = [b for b in dialog.findChildren(QPushButton) if b.text().startswith('Browse')]
-                buttons[-1].click()
+                dialog.findChild(QPushButton, 'modelsLocationBrowse').click()
                 self.assertEqual(field.text(), str(library))
                 self.assertIn('Compatible manifest detected', dialog.findChild(QLabel, 'modelsStatus').text())
             self.dialog(browse)

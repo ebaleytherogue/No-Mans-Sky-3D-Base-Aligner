@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QIODevice, QRect, QSettings, QUrl
+from PySide6.QtCore import QBuffer, QIODevice, QRect, QSettings, QTimer, QUrl
 from PySide6.QtGui import QAction
 from PySide6.QtWebEngineCore import (
     QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineUrlRequestInterceptor,
@@ -23,11 +23,16 @@ from nms_base_align_3d import (
     AlignmentError, changed_reference_pairs, reference_pairs, render_editor_data,
     default_models_folder, model_folder_valid,
 )
+from companion_handoff import (
+    activate_foreground, is_snapshot_destination, launch_replicator,
+    parse_desktop_args, replicator_status, same_path,
+)
 
 
 VIEWER = QUrl("aligner://viewer/index.html")
 BASE_FILTER = "NMSE base exports (*.nmsbase *.json);;All files (*)"
 MODELS_PREFERENCE = "preferences/3d_object_models_location"
+REPLICATOR_PREFERENCE = "preferences/replicator_location"
 
 
 def normalize_model_folder(folder):
@@ -82,6 +87,9 @@ class AlignerWindow(QMainWindow):
         self.setWindowTitle("NMS 3D Base Aligner")
         self.resize(1200, 800)
         self.settings = QSettings("NMS 3D Base Aligner", "Windows Portable")
+        self._input_paths = ()
+        self._last_saved_export = None
+        self._editor_generation = 0
         if self.settings.value("preferences/remember_browsed_locations", None) is None:
             self.settings.setValue("preferences/remember_browsed_locations", True)
         self.profile = QWebEngineProfile(QApplication.instance())
@@ -107,6 +115,11 @@ class AlignerWindow(QMainWindow):
             action.setShortcut(shortcut)
             action.triggered.connect(callback)
             menu.addAction(action)
+        self.send_action = QAction("Send Base to NMS Base Replicator", self)
+        self.send_action.triggered.connect(self.request_send_to_replicator)
+        menu.addAction(self.send_action)
+        menu.aboutToShow.connect(self.refresh_handoff_action)
+        self.refresh_handoff_action()
         menu.addSeparator()
         preferences = QAction("&Preferences", self)
         preferences.triggered.connect(self.show_preferences)
@@ -125,6 +138,11 @@ class AlignerWindow(QMainWindow):
 
     def remember_browsed_locations(self):
         return self.settings.value("preferences/remember_browsed_locations", True, type=bool)
+
+    def refresh_handoff_action(self):
+        exe, _ = replicator_status(self.folder_preference(REPLICATOR_PREFERENCE))
+        self.send_action.setVisible(exe is not None)
+        self.send_action.setEnabled(bool(self._input_paths))
 
     def move_to_default_location(self):
         screen = QApplication.primaryScreen()
@@ -170,6 +188,10 @@ class AlignerWindow(QMainWindow):
         gamesave_location = QLineEdit(self.folder_preference("preferences/gamesave_files_location"), dialog)
         models_location = QLineEdit(normalize_model_folder(self.folder_preference(MODELS_PREFERENCE)), dialog)
         models_location.setObjectName("modelsLocation")
+        replicator_location = QLineEdit(
+            normalize_model_folder(self.folder_preference(REPLICATOR_PREFERENCE)), dialog)
+        replicator_location.setObjectName("replicatorLocation")
+        replicator_location.setClearButtonEnabled(True)
 
         def folder_row(label, field, title, normalize=lambda value: value):
             field.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -179,6 +201,8 @@ class AlignerWindow(QMainWindow):
             row.addWidget(field, 1)
             browse = QPushButton("Browse…", dialog)
             browse.clicked.connect(lambda: self.choose_folder(field, title, normalize))
+            if field.objectName():
+                browse.setObjectName(field.objectName() + "Browse")
             row.addWidget(browse)
             layout.addWidget(QLabel(label, dialog))
             layout.addLayout(row)
@@ -201,6 +225,17 @@ class AlignerWindow(QMainWindow):
                              "Changes apply when opening a base.", dialog)
         models_help.setWordWrap(True)
         layout.addWidget(models_help)
+        folder_row("Location of NMS Base Replicator", replicator_location,
+                   "Choose NMS Base Replicator application folder", normalize_model_folder)
+        replicator_feedback = QLabel(dialog)
+        replicator_feedback.setObjectName("replicatorStatus")
+        replicator_feedback.setWordWrap(True)
+        replicator_location.textChanged.connect(
+            lambda value: replicator_feedback.setText(replicator_status(value)[1]))
+        replicator_location.editingFinished.connect(
+            lambda: replicator_location.setText(normalize_model_folder(replicator_location.text())))
+        replicator_feedback.setText(replicator_status(replicator_location.text())[1])
+        layout.addWidget(replicator_feedback)
         remember_browsed = QCheckBox("Remember browsed locations", dialog)
         remember_browsed.setChecked(self.remember_browsed_locations())
         layout.addWidget(remember_browsed)
@@ -220,12 +255,14 @@ class AlignerWindow(QMainWindow):
             self.settings.setValue("preferences/adjusted_base_location", export_location.text().strip())
             self.settings.setValue("preferences/gamesave_files_location", gamesave_location.text().strip())
             self.settings.setValue(MODELS_PREFERENCE, normalize_model_folder(models_location.text()))
+            self.settings.setValue(REPLICATOR_PREFERENCE, normalize_model_folder(replicator_location.text()))
             self.settings.setValue("preferences/remember_browsed_locations", remember_browsed.isChecked())
             was_remembering = self.settings.value("preferences/remember_window_location", False, type=bool)
             self.settings.setValue("preferences/remember_window_location", remember_window.isChecked())
             if was_remembering and not remember_window.isChecked():
                 self.settings.remove("window/x")
                 self.settings.remove("window/y")
+            self.refresh_handoff_action()
 
     def open_base(self, paired):
         source_kind = "base"
@@ -337,8 +374,15 @@ class AlignerWindow(QMainWindow):
             self.settings.setValue("preferences/base_files_location", str(most_recent_folder))
         elif self.remember_browsed_locations() and source_kind == "gamesave":
             self.settings.setValue(preference_key, selected_folder)
+        self.install_editor(html, before_label, model_warnings, (before, after))
+
+    def install_editor(self, html, before_label, model_warnings, paths):
+        self._input_paths = tuple(Path(path).resolve() for path in paths if path)
+        self._last_saved_export = None
+        self._editor_generation = getattr(self, "_editor_generation", 0) + 1
         self.content.html = html.encode("utf-8")
         self.view.reload()
+        self.refresh_handoff_action()
         if model_warnings:
             self.statusBar().setToolTip(model_warnings[0])
             self.statusBar().showMessage(
@@ -346,6 +390,33 @@ class AlignerWindow(QMainWindow):
         else:
             self.statusBar().setToolTip("")
             self.statusBar().showMessage(before_label)
+
+    def open_handoff_base(self, path):
+        """Load the complete incoming base without changing normal folder preferences."""
+        try:
+            path = Path(path).resolve(strict=True)
+            if path.suffix.lower() != ".nmsbase" or not path.is_file():
+                raise AlignmentError("The companion must provide a complete .nmsbase file.")
+            base = read_base(path)
+            warnings = []
+            html = render_editor_data(
+                base, None, reference_pairs(base, base),
+                {"before": path.name, "after": ""},
+                models_folder=self.folder_preference(MODELS_PREFERENCE),
+                on_model_warning=warnings.append,
+            )
+            self.install_editor(html, path.name, warnings, (path,))
+            return True
+        except (AlignmentError, OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(self, "Cannot open handed-off base", str(exc))
+            return False
+
+    def bring_to_foreground(self):
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        activate_foreground(int(self.winId()))
 
     def load_selected_base(self, path):
         """Load one NMSE export, or select one base from an exported gamesave JSON."""
@@ -421,6 +492,56 @@ class AlignerWindow(QMainWindow):
     def request_export(self):
         self.view.page().runJavaScript("document.getElementById('download')?.click()")
 
+    def request_send_to_replicator(self):
+        """Reuse a saved export only if it still matches the current exportable base."""
+        exe, status = replicator_status(self.folder_preference(REPLICATOR_PREFERENCE))
+        if exe is None:
+            self.refresh_handoff_action()
+            QMessageBox.warning(self, "Companion unavailable", status)
+            return
+        if not self._input_paths:
+            return
+        path = self._last_saved_export
+        generation = self._editor_generation
+
+        def check_saved(snapshot):
+            if generation != self._editor_generation:
+                return
+            if path is not None and isinstance(snapshot, str):
+                try:
+                    if path.read_text(encoding="utf-8") == snapshot:
+                        self.confirm_send_to_replicator(path)
+                        return
+                except (OSError, UnicodeError):
+                    pass
+            # Use the normal export pipeline, including hidden-object review.
+            # Its completion handler will offer the hand-off; cancellation sends nothing.
+            self.request_export()
+
+        self.view.page().runJavaScript(
+            "typeof handoffSnapshot === 'function' ? handoffSnapshot() : null", check_saved)
+
+    def confirm_send_to_replicator(self, path):
+        folder = self.folder_preference(REPLICATOR_PREFERENCE)
+        exe, _ = replicator_status(folder)
+        if exe is None:
+            self.refresh_handoff_action()
+            return
+        if QMessageBox.question(
+            self, "Send Base to NMS Base Replicator",
+            f"Send this saved base to a workflow in NMS Base Replicator?\n\n{path}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            read_base(path)
+            launch_replicator(folder, path)
+        except (AlignmentError, OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(self, "Cannot send base", str(exc))
+            return
+        self.statusBar().showMessage("Replicator launch requested; the saved base is unchanged.")
+
     def save_export(self, download):
         if download.url().scheme() != "blob" or download.downloadFileName() != "Adjusted Base.nmsbase":
             download.cancel()
@@ -437,14 +558,35 @@ class AlignerWindow(QMainWindow):
             download.cancel()
             return
         path = Path(destination).absolute()
+        if not path.suffix:
+            path = path.with_suffix(".nmsbase")
+        try:
+            if path.suffix.lower() != ".nmsbase":
+                raise ValueError("Save the adjusted base with a .nmsbase extension.")
+            if is_snapshot_destination(path) or any(same_path(path, source) for source in self._input_paths):
+                raise ValueError("Choose a new destination outside the original input and temporary hand-off folders.")
+            # The native dialog confirmed the typed path, not an automatically appended extension.
+            if str(path) != str(Path(destination).absolute()) and path.exists():
+                raise ValueError("That .nmsbase already exists. Choose it explicitly or use a new filename.")
+        except (OSError, RuntimeError, ValueError) as exc:
+            download.cancel()
+            QMessageBox.warning(self, "Cannot save adjusted base", str(exc))
+            return
         download.setDownloadDirectory(str(path.parent))
         download.setDownloadFileName(path.name)
+        generation = self._editor_generation
 
-        def remember_completed_save(state):
-            if state == QWebEngineDownloadRequest.DownloadState.DownloadCompleted and self.remember_browsed_locations():
+        def completed_save(state):
+            if state != QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
+                return
+            if self.remember_browsed_locations():
                 self.settings.setValue("preferences/adjusted_base_location", str(path.parent))
+            if generation == self._editor_generation:
+                self._last_saved_export = path
+            # A canceled dialog or failed download never triggers this callback.
+            QTimer.singleShot(0, lambda: self.confirm_send_to_replicator(path))
 
-        download.stateChanged.connect(remember_completed_save)
+        download.stateChanged.connect(completed_save)
         download.accept()
 
 
@@ -491,6 +633,7 @@ def base_name(base):
 
 
 def main():
+    args = parse_desktop_args(sys.argv[1:])
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
         "--disable-background-networking --disable-component-update "
         "--disable-sync --no-pings --no-proxy-server "
@@ -499,8 +642,15 @@ def main():
     scheme = QWebEngineUrlScheme(b"aligner")
     scheme.setSyntax(QWebEngineUrlScheme.Syntax.Host)
     QWebEngineUrlScheme.registerScheme(scheme)
-    app = QApplication(sys.argv)
+    app = QApplication([sys.argv[0]])
     window = AlignerWindow()
+    if args.open_base is not None:
+        def receive_handoff(_ok):
+            # Wait for the initial empty viewer load before replacing its content.
+            window.view.loadFinished.disconnect(receive_handoff)
+            window.bring_to_foreground()
+            window.open_handoff_base(args.open_base)
+        window.view.loadFinished.connect(receive_handoff)
     window.show()
     return app.exec()
 

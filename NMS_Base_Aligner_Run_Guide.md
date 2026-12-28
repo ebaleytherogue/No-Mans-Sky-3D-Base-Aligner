@@ -10,6 +10,8 @@ Back up your game save before starting. Retain original exports and the save unt
 
 Exports, generated HTML, and downloaded exports contain ownership identifiers and other base data. Keep them private and do not commit them to a public repository. The browser editor works offline; nothing is uploaded.
 
+When using the Windows portable app alongside the Base Replicator, the optional companion hand-off lets you open a viewed base directly in Single Base mode and send the saved adjustment back as a workflow source. Configure the reciprocal executable folders in Preferences, using compatible builds. No gamesave is automatically modified. See [Windows companion hand-off](README-Windows.md#optional-companion-application-hand-off).
+
 Optional 3D meshes are display-only. In the Windows application, configure **File > Preferences > 3D object models location** with the folder containing `manifest.json`, or leave it blank to use the default folder beside the application. The same library can be used by the Base Replicator. A folder change takes effect when opening a new base or Before/After pair. For standalone HTML generation, add `--models-folder "G:\NMS\Shared Models"` to the 3D command to override the default script-relative folder. The resulting HTML embeds the meshes and works offline; invalid or unavailable libraries do not prevent alignment. See [How to activate models](How_to_activate_models.md).
 
 ## Transfer between bases

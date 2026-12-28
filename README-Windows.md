@@ -19,6 +19,23 @@ With **Display > Shapes**, **Shapes renderer** defaults to **Automatic (GPU pref
 
 When both Original and Proposed are visible in WebGL Shapes mode, Original is shown as a stippled ghost and coincident Proposed surfaces take precedence. Toggle either layer for an unobstructed view. Point markers, alignment controls, selections, and exports remain independent of the rendering backend.
 
+## Optional companion application hand-off
+
+Install a compatible [NMS Base Replicator](https://github.com/ebaleytherogue/No-Mans-Sky-Base-Replicator) portable build (protocol v1, intended for its v1.6.0 release). In **File > Preferences**, set **Location of NMS Base Replicator** to the extracted folder containing `NMS Base Replicator.exe` and `nms-base-handoff-v1.txt`. The preference is retained regardless of Remember browsed locations. Clear it to disable outgoing hand-offs. Preferences reports whether the executable and protocol marker are compatible; older builds without the marker do not enable the command.
+
+- **Aligner to Replicator:** Save an adjusted .nmsbase via the File menu or viewer download button. When the save succeeds, choose Yes to launch Replicator with the saved file as the source, or No to continue working. The Aligner stays open. Use **File > Send Base to NMS Base Replicator** later; if the last saved file still matches the exportable adjustment, it is reused, otherwise the normal save process runs first (including hidden-logic review). Canceling a save does not send anything.
+- **Replicator to Aligner:** A compatible Replicator can open a complete viewed base directly in Single Base mode. Set the reciprocal folder preference there to the Aligner's extracted folder containing `NMS-Base-Aligner.exe` and its protocol marker. The incoming base is loaded into memory; Aligner does not delete the source file or change the normal browsing location. Save the adjusted base with a new filename outside the temporary hand-off folder. The original input and any decoded gamesave remain unchanged.
+- Each hand-off launches a separate receiver instance instead of replacing a workflow or unsaved editor in another window. Foreground activation is best effort under Windows. The receiving application determines the available workflows and the user must explicitly make any destination/replication choices.
+- This integration is optional and available in the Windows desktop host only. The standalone offline HTML editor and NMSE workflows remain independent.
+
+The desktop executable also accepts a local single-base file directly from PowerShell:
+
+```powershell
+& '.\NMS-Base-Aligner.exe' --open-base 'C:\Bases\My Base.nmsbase'
+```
+
+The path must refer to a complete .nmsbase file with exactly one Base Computer. No source picker or gamesave import is performed.
+
 ## Build the prototype
 
 From PowerShell with Windows x64 Python 3.14:
@@ -26,9 +43,9 @@ From PowerShell with Windows x64 Python 3.14:
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-windows.txt
-.\build-windows.ps1 -Version v1.3.0 -Python .\.venv\Scripts\python.exe
+.\build-windows.ps1 -Version v1.4.0 -Python .\.venv\Scripts\python.exe
 ```
 
-The ZIP is written to `dist/NMS-Base-Aligner-Windows-x64-Portable_v1.3.0.zip`. Dependency acquisition is a build step. The app loads the viewer from an embedded local origin and has no localhost server.
+The ZIP is written to `dist/NMS-Base-Aligner-Windows-x64-Portable_v1.4.0.zip`. The bundle includes the companion protocol marker beside the executable. Dependency acquisition is a build step. The app loads the viewer from an embedded local origin and has no localhost server.
 
 This prototype needs a clean-machine launch and export test and process-level network verification before release.

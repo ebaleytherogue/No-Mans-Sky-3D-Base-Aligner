@@ -755,7 +755,19 @@ canvas.onwheel=e=>{
  camera.pan=camera.pan.map((pan,i)=>pan+(pointer[i]-center[i]-pan)*(1-ratio));
  redraw();
 };
-$('download').onclick=()=>reviewHiddenMovement(pendingMovement(),prior=>{try{if(prior)remember(prior);const out=result();if(scope&&((DATA.after&&!members.size)||connectionReport.unresolved))throw Error('Select pieces and resolve all connection attachments before export.');if(out.Objects.some(o=>['Position','Up','At'].some(k=>!o[k].every(Number.isFinite))))throw Error('Adjustment is too large. Enter smaller values.');const blob=new Blob([JSON.stringify(out,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Adjusted Base.nmsbase';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){$('status').textContent=e.message}finally{if(prior){$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length}}});
+function exportText(){
+ const out=result();
+ if(scope&&((DATA.after&&!members.size)||connectionReport.unresolved))throw Error('Select pieces and resolve all connection attachments before export.');
+ if(out.Objects.some(o=>['Position','Up','At'].some(k=>!o[k].every(Number.isFinite))))throw Error('Adjustment is too large. Enter smaller values.');
+ return JSON.stringify(out,null,2)+'\n';
+}
+// Desktop can reuse a saved file only when its contents match the current valid export.
+// Do not bypass a pending hidden-device review or change editing state.
+function handoffSnapshot(){
+ if($('download').disabled||(pendingMovement()&&scope&&members.size&&hiddenMembers.size))return null;
+ try{return exportText()}catch(e){return null}
+}
+$('download').onclick=()=>reviewHiddenMovement(pendingMovement(),prior=>{try{if(prior)remember(prior);const blob=new Blob([exportText()],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Adjusted Base.nmsbase';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){$('status').textContent=e.message}finally{if(prior){$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length}}});
 $('partQuery').value='';
  $('partQuery').oninput=draw;
  $('partMatches').onchange=()=>focusFrom('partMatches');

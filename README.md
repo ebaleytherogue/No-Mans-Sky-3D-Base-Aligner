@@ -8,6 +8,10 @@ Align and adjust No Man's Sky bases exported through Vector Commander's NMSE. Tr
 
 If you wish to manipulate bases, import and export your and other travelers' bases, in your gamesave file, use my [No-Mans-Sky-Base-Replicator](https://github.com/ebaleytherogue/No-Mans-Sky-Base-Replicator) project.
 
+### Optional companion application hand-off (Windows)
+
+Set **File > Preferences > Location of NMS Base Replicator** to the folder containing its compatible portable executable. After successfully saving an adjusted .nmsbase, choose whether to send it to Replicator as a workflow source. You can also use **File > Send Base to NMS Base Replicator** later. A compatible Replicator can send a viewed base directly to Aligner in Single Base mode. Both programs stay independent, and no gamesave is automatically changed. See [Windows companion hand-off](README-Windows.md#optional-companion-application-hand-off) for setup, compatibility, and safety details.
+
 ## Choose a workflow
 
 | Goal | Workflow | Inputs |
