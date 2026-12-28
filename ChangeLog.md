@@ -1,6 +1,18 @@
 # ChangeLog
 
-## Unreleased - targeting v1.2.3
+## Unreleased - targeting v1.3.0
+
+### GPU-Accelerated 3D Shapes Rendering
+
+Shapes mode now uses native WebGL 2 by default when a compatible hardware renderer is available. Repeated construction pieces share cached model geometry and are drawn in spatially grouped instances, eliminating the previous CPU per-triangle rendering bottleneck and its 65,000-face limit on the accelerated path.
+
+- Choose **Automatic (GPU preferred)**, **WebGL 2**, or **Canvas (compatibility)**. Automatic falls back when WebGL 2 is unavailable, fails, or reports a known software renderer; context loss also falls back safely.
+- Choose Low, Balanced, or High GPU resolution without affecting the base geometry, editing coordinates, or exported file. Viewer diagnostics report the active backend, available adapter information, cached meshes, draw calls, submitted triangles, CPU frame submission time, and fallback reason.
+- Run a three-second orbit benchmark to compare renderer performance. The benchmark restores the camera when it finishes or is canceled and does not change construction, selection, or editing history.
+- Original and Proposed geometry are rendered independently, with a stippled Original ghost when both layers are visible. Coincident Proposed geometry takes precedence. Selection colors, point fallbacks, ground guides, connection indicators, and editing safeguards remain available.
+- Both the Windows app and newly generated standalone HTML operate offline with the existing optional shared models library. No new rendering dependency or change to adjusted-base exports is required.
+
+## v1.2.3 - 2026-12-26
 
 ### Configurable Shared 3D Object Models Library
 

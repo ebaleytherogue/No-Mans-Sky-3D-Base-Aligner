@@ -2,7 +2,7 @@
 
 ## Requirements and shared precautions
 
-Use Python 3.9 or newer and Vector Commander's NMSE .nmsbase exports. The Windows desktop app also accepts a single-base JSON export or a decoded gamesave JSON; when opening a gamesave, choose the base to edit from the list. No extra Python packages are needed. For 3D repair and browser editing, keep nms_base_align.py, nms_base_align_3d.py, and nms_base_editor.html together.
+Use Python 3.9 or newer and Vector Commander's NMSE .nmsbase exports. The Windows desktop app also accepts a single-base JSON export or a decoded gamesave JSON; when opening a gamesave, choose the base to edit from the list. No extra Python packages are needed. For 3D repair and browser editing, keep nms_base_align.py, nms_base_align_3d.py, nms_base_editor.html, and editor_gpu.js together.
 
 Run commands from the folder containing the scripts and exports, or supply full paths. On Windows, py commonly starts Python; substitute python if that is your command. Commands can also be saved in a .bat file. Use -h for help.
 
@@ -126,9 +126,15 @@ For a valid calibration pair, **Align rest of base to corrected reference** appl
 
 The corrected reference itself retains its exact After geometry when it is in the moving scope, even when some measured components are disabled for the other pieces. A reference outside a selective selection remains in its original geometry. Calibration reference detection and the manual pivot are separate: choosing another pivot does not change which part supplied the measured correction.
 
-Inspect original gray and proposed blue points, the green reference, orange fixed computer, and orientation arrows. In selective mode, selected pieces are yellow and unselected pieces are subdued. The viewer shows positions, not part meshes.
+Inspect original gray and proposed blue points, the green reference, orange fixed computer, and orientation arrows. In selective mode, selected pieces are yellow and unselected pieces are subdued. Points mode shows part origins; Shapes mode adds compatible optional meshes.
 
 The **Drag action** defaults to **Orbit camera** when the editor opens. Drag in Orbit camera mode to look around; scroll to zoom or right-drag to pan. In Windows Portable, start a left drag with Ctrl held to switch between **Orbit camera** and **Pan camera**. The dropdown keeps the mode you just used after you release Ctrl. Top, Front, Side, and Fit control the camera only. Select **Rotate base on selected axis** or **Move base on selected axis**, choose X/Y/Z, then drag. Colored axis handles indicate the selected local axis. Numeric fields allow exact values. Manual rotation uses fixed local X, then Y, then Z axes about the manual pivot, followed by translation. Changing the pivot preserves the proposed layout instead of clearing adjustments.
+
+#### Accelerated Shapes rendering
+
+With **Display > Shapes**, **Shapes renderer** defaults to **Automatic (GPU preferred)**. Select **WebGL 2** to explicitly try that backend (including a reported software implementation), or **Canvas (compatibility)** to use the legacy renderer. Automatic falls back when WebGL 2 cannot initialize or reports a known software adapter. **GPU resolution** offers Low, Balanced (default), and High; this changes rendering resolution only. Diagnostics show the active backend, adapter when available, draw calls, triangles, and CPU frame submission time. The three-second **Benchmark** orbits the camera and restores its original angle on completion or cancellation; use the same scene and settings to compare renderers. A software adapter or CPU frame time is not a measurement of GPU execution time.
+
+When both Original and Proposed are visible in WebGL Shapes mode, Original is shown as a stippled ghost and coincident Proposed surfaces take precedence. Toggle either layer for an unobstructed view. Point markers, alignment controls, selections, and exports remain independent of the rendering backend.
 
 #### Part inspection
 

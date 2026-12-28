@@ -45,7 +45,7 @@ Portable Aligner/
 
 ## Python source and upstream conversion
 
-Place the same `models` folder beside `nms_base_align_3d.py`, or use the optional `--models-folder` argument to choose an existing library anywhere accessible. Keep `nms_base_align.py` and `nms_base_editor.html` beside the generator. Without the argument, the generator resolves the model directory from the script location (or executable location in a frozen build), independently of the desktop preference. An invalid explicit path emits a warning and generates a Points-only viewer.
+Place the same `models` folder beside `nms_base_align_3d.py`, or use the optional `--models-folder` argument to choose an existing library anywhere accessible. Keep `nms_base_align.py`, `nms_base_editor.html`, and `editor_gpu.js` beside the generator. Without the argument, the generator resolves the model directory from the script location (or executable location in a frozen build), independently of the desktop preference. An invalid explicit path emits a warning and generates a Points-only viewer.
 
 ```powershell
 py -3 .\nms_base_align.py 3d "Before.nmsbase" "After.nmsbase" -o "Preview.html" --models-folder "G:\NMS\Shared Models"
@@ -89,3 +89,9 @@ py -3 .\nms_base_align_3d.py "C:\path\to\Your Base.nmsbase" -o "Model Check.html
 Open the newly generated HTML and switch **Display** from **Points** to **Shapes**.
 
 A matching part should show its mesh. Parts without a usable mesh still appear as points. If **Shapes** is disabled, check for an extra ZIP wrapper or a nested `models\models` folder, a mismatched part ID, or an invalid mesh or manifest. After fixing the pack, reopen the base in the Windows app or generate a fresh HTML file from Python. Older HTML previews keep the meshes embedded when they were generated.
+
+### Accelerated Shapes rendering
+
+With **Display > Shapes**, **Shapes renderer** defaults to **Automatic (GPU preferred)**. Select **WebGL 2** to explicitly try that backend (including a reported software implementation), or **Canvas (compatibility)** to use the legacy renderer. Automatic falls back when WebGL 2 cannot initialize or reports a known software adapter. **GPU resolution** offers Low, Balanced (default), and High; this changes rendering resolution only. Diagnostics show the active backend, adapter when available, draw calls, triangles, and CPU frame submission time. The three-second **Benchmark** orbits the camera and restores its original angle on completion or cancellation; use the same scene and settings to compare renderers. A software adapter or CPU frame time is not a measurement of GPU execution time.
+
+When both Original and Proposed are visible in WebGL Shapes mode, Original is shown as a stippled ghost and coincident Proposed surfaces take precedence. Toggle either layer for an unobstructed view. Point markers, alignment controls, selections, and exports remain independent of the rendering backend.

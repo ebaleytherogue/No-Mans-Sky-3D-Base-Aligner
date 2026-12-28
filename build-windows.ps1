@@ -66,14 +66,21 @@ VSVersionInfo(
 "@ | Set-Content -LiteralPath $versionFile -Encoding ASCII
 
 
-    & $Python -m PyInstaller --noconfirm --onedir --windowed --name $name --specpath build --version-file $versionFile --add-data "$PSScriptRoot/nms_base_editor.html;." aligner_desktop.py
+    & $Python -m PyInstaller --noconfirm --onedir --windowed --name $name --specpath build --version-file $versionFile --add-data "$PSScriptRoot/nms_base_editor.html;." --add-data "$PSScriptRoot/editor_gpu.js;." aligner_desktop.py
     if ($LASTEXITCODE -ne 0) {
         throw "PyInstaller failed with exit code $LASTEXITCODE."
     }
     $bundle = "dist/$name"
-    foreach ($required in @("$name.exe", "_internal/nms_base_editor.html", "_internal/PySide6/QtWebEngineProcess.exe")) {
+    foreach ($required in @("$name.exe", "_internal/nms_base_editor.html", "_internal/editor_gpu.js", "_internal/PySide6/QtWebEngineProcess.exe")) {
         if (!(Test-Path -LiteralPath "$bundle/$required" -PathType Leaf)) {
             throw "Bundle is missing $required."
+        }
+    }
+    foreach ($asset in @("nms_base_editor.html", "editor_gpu.js")) {
+        $sourceHash = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $asset)).Hash
+        $bundleHash = (Get-FileHash -LiteralPath "$bundle/_internal/$asset").Hash
+        if ($sourceHash -ne $bundleHash) {
+            throw "Bundle contains stale renderer asset: $asset."
         }
     }
     if (Test-Path -LiteralPath "$bundle/models") {

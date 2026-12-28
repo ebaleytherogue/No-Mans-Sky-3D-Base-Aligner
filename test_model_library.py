@@ -126,7 +126,12 @@ class ModelLibraryTests(unittest.TestCase):
                        '--models-folder', str(library)]
                 result = subprocess.run(cmd, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(set(payload(out.read_text(encoding='utf-8'))['models']), {'FLOOR'})
+                html = out.read_text(encoding='utf-8')
+                self.assertIn('class EditorGPU', html)
+                self.assertIn('drawElementsInstanced', html)
+                self.assertNotIn('/*EDITOR_GPU*/', html)
+                self.assertNotIn('<script src=', html)
+                self.assertEqual(set(payload(html)['models']), {'FLOOR'})
                 self.assertEqual(payload(out.read_text(encoding='utf-8'))['after'],
                                  self.after if paired else None)
         library.rename(self.root / 'relocated')

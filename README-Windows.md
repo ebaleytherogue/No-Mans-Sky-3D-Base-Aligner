@@ -12,6 +12,13 @@ For optional meshes, set **3D object models location** in **File > Preferences**
 
 Preferences reports whether a compatible manifest was detected. If a configured folder becomes unavailable or invalid, the viewer opens in Points mode with a warning rather than using another library. Open a new base or Before/After pair to apply changes to the preference without disturbing an active edit. Switch **Display** to **Shapes** when usable meshes exist; parts without meshes remain points. See [How to activate models](How_to_activate_models.md).
 
+
+### Accelerated Shapes rendering
+
+With **Display > Shapes**, **Shapes renderer** defaults to **Automatic (GPU preferred)**. Select **WebGL 2** to explicitly try that backend (including a reported software implementation), or **Canvas (compatibility)** to use the legacy renderer. Automatic falls back when WebGL 2 cannot initialize or reports a known software adapter. **GPU resolution** offers Low, Balanced (default), and High; this changes rendering resolution only. Diagnostics show the active backend, adapter when available, draw calls, triangles, and CPU frame submission time. The three-second **Benchmark** orbits the camera and restores its original angle on completion or cancellation; use the same scene and settings to compare renderers. A software adapter or CPU frame time is not a measurement of GPU execution time.
+
+When both Original and Proposed are visible in WebGL Shapes mode, Original is shown as a stippled ghost and coincident Proposed surfaces take precedence. Toggle either layer for an unobstructed view. Point markers, alignment controls, selections, and exports remain independent of the rendering backend.
+
 ## Build the prototype
 
 From PowerShell with Windows x64 Python 3.14:
@@ -19,9 +26,9 @@ From PowerShell with Windows x64 Python 3.14:
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-windows.txt
-.\build-windows.ps1 -Python .\.venv\Scripts\python.exe
+.\build-windows.ps1 -Version v1.3.0 -Python .\.venv\Scripts\python.exe
 ```
 
-The ZIP is written to `dist/NMS-Base-Aligner-Windows-x64-Portable.zip`. Dependency acquisition is a build step. The app loads the viewer from an embedded local origin and has no localhost server.
+The ZIP is written to `dist/NMS-Base-Aligner-Windows-x64-Portable_v1.3.0.zip`. Dependency acquisition is a build step. The app loads the viewer from an embedded local origin and has no localhost server.
 
 This prototype needs a clean-machine launch and export test and process-level network verification before release.

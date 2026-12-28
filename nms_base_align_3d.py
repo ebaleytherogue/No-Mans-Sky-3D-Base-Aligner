@@ -363,7 +363,12 @@ def render_editor_data(before, after, pairs, filenames=None, selected_reference=
             'nms_base_align.py and nms_base_align_3d.py, then rerun this command. '
             'Keep this template for future runs; use a different name for the generated viewer.'
         ) from None
-    return template.replace('/*BASE_DATA*/null', payload)
+    renderer_path = template_path.with_name('editor_gpu.js')
+    try:
+        renderer = renderer_path.read_text(encoding='utf-8')
+    except FileNotFoundError:
+        raise AlignmentError(f'Missing local WebGL renderer: {renderer_path}. Restore editor_gpu.js beside the editor template.') from None
+    return template.replace('/*EDITOR_GPU*/', renderer).replace('/*BASE_DATA*/null', payload)
 
 
 def main():

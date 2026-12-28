@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NMS Base — 3D alignment editor</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101820;color:#e6edf5;font:15px system-ui}main{display:grid;grid-template-columns:340px 1fr;height:100vh}aside{padding:22px;overflow:auto;background:#182430}h1{font-size:23px;margin:0 0 14px}p{line-height:1.5;color:#bbcbd9}label{display:block;margin:12px 0}button,select,input{font:inherit;color:inherit;background:#273b4b;border:1px solid #698091;border-radius:5px;padding:8px;max-width:100%}button{cursor:pointer;margin:4px 0}button.primary{background:#245b8b;width:100%}select{width:100%}input[type=number]{width:86px}.row{display:flex;gap:6px;align-items:center}canvas{width:100%;height:100%;display:block;touch-action:none}section{position:relative;min-width:0;min-height:0}.legend,.filenames{position:absolute;top:12px;pointer-events:none;background:#101820dd;padding:10px;border-radius:6px}.legend{left:16px}.filenames{right:16px;max-width:48%;text-align:right;white-space:pre-line;overflow-wrap:anywhere}#status{white-space:pre-line}small{color:#b2c4d3}button:disabled{opacity:.4;cursor:default}dialog{background:#182430;color:#e6edf5;border:1px solid #698091;border-radius:8px;width:min(620px,90vw)}dialog::backdrop{background:#0009}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}section{height:65vh}aside{overflow:visible}}
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#e6edf5;font:15px system-ui}main{display:grid;grid-template-columns:340px 1fr;height:100vh}aside{padding:22px;overflow:auto;background:#182430}h1{font-size:23px;margin:0 0 14px}p{line-height:1.5;color:#bbcbd9}label{display:block;margin:12px 0}button,select,input{font:inherit;color:inherit;background:#273b4b;border:1px solid #698091;border-radius:5px;padding:8px;max-width:100%}button{cursor:pointer;margin:4px 0}button.primary{background:#245b8b;width:100%}select{width:100%}input[type=number]{width:86px}.row{display:flex;gap:6px;align-items:center}canvas{width:100%;height:100%;display:block;touch-action:none}section{position:relative;min-width:0;min-height:0}section canvas{position:absolute;inset:0}#backdrop,#gpuView{pointer-events:none;visibility:hidden}#view{z-index:2}.legend,.filenames{z-index:3}.legend,.filenames{position:absolute;top:12px;pointer-events:none;background:#101820dd;padding:10px;border-radius:6px}.legend{left:16px}.filenames{right:16px;max-width:48%;text-align:right;white-space:pre-line;overflow-wrap:anywhere}#status{white-space:pre-line}small{color:#b2c4d3}button:disabled{opacity:.4;cursor:default}dialog{background:#182430;color:#e6edf5;border:1px solid #698091;border-radius:8px;width:min(620px,90vw)}dialog::backdrop{background:#0009}@media(max-width:760px){main{grid-template-columns:1fr;height:auto}section{height:65vh}aside{overflow:visible}}
 </style>
 <main><aside><h1>Align your base</h1><p>Adjust one export manually, or add an After export to follow a corrected part. The Base Computer stays fixed.</p>
 <label>Add After file <input id="afterFile" type="file" accept=".nmsbase,.json"></label>
@@ -47,6 +47,9 @@
 <label>Drag action <select id="mode"><option value="select">Select pieces</option><option value="orbit" selected>Orbit camera</option><option value="pan">Pan camera</option><option value="rotate">Rotate base on selected axis</option><option value="move">Move base on selected axis</option><option value="ground">Move ground plane</option></select></label>
 <button id="resetView" type="button">Reset View</button>
 <label>Display <select id="display"><option value="points">Points</option><option id="shapesMode" value="shapes" disabled>Shapes</option></select></label>
+<label>Shapes renderer <select id="renderer"><option value="auto">Automatic (GPU preferred)</option><option value="gpu">WebGL 2</option><option value="canvas">Canvas (compatibility)</option></select></label>
+<label>GPU resolution <select id="quality"><option value="low">Low</option><option value="balanced" selected>Balanced</option><option value="high">High</option></select></label>
+<small id="diagnostics" aria-live="polite"></small><br><button id="benchmark">Benchmark (3 seconds)</button> <small id="benchmarkResult"></small>
 <label>Adjustment axis <select id="axis"><option value="0">X · pitch</option><option value="1">Y · yaw</option><option value="2">Z · roll</option></select></label>
 <small>Drag to adjust. Scroll to zoom. Click a visible original part to select an eligible reference. Right-drag pans.</small>
 <label>Rotation about reference (degrees)</label><div class="row"><label>X <input id="rx" type="number" step="0.1" value="0"></label><label>Y <input id="ry" type="number" step="0.1" value="0"></label><label>Z <input id="rz" type="number" step="0.1" value="0"></label></div>
@@ -81,8 +84,8 @@
 </fieldset>
 <div><button id="fit">Fit</button> <button id="top">Top</button> <button id="front">Front</button> <button id="side">Side</button></div>
 <p id="status" role="status"></p><button id="download" class="primary">Download adjusted .nmsbase</button>
-<p><small>Positions and orientation arrows only; no terrain or part meshes. Verify placement in-game using a backed-up save. This file contains your base export data: keep it private.</small></p>
-</aside><section><canvas id="view" aria-label="Rotatable base position overlay"></canvas><div class="legend">● Gray: original · Blue: proposed<br>● Green: reference · Orange: fixed computer<br>● Yellow: selected · Purple: crossing wire · Red: unresolved<br>Reference axes: X red · Y green · Z blue<div id="groundLegend"></div></div><div class="filenames" id="filenames" aria-live="polite"></div></section></main>
+<p><small>Points and optional part meshes; no terrain. Verify placement in-game using a backed-up save. This file contains your base export data: keep it private.</small></p>
+</aside><section><canvas id="backdrop" aria-hidden="true"></canvas><canvas id="gpuView" aria-hidden="true"></canvas><canvas id="view" aria-label="Rotatable base position overlay"></canvas><div class="legend">● Gray: original · Blue: proposed<br>● Green: reference · Orange: fixed computer<br>● Yellow: selected · Purple: crossing wire · Red: unresolved<br>Reference axes: X red · Y green · Z blue<div id="groundLegend"></div></div><div class="filenames" id="filenames" aria-live="polite"></div></section></main>
 <script>
 'use strict';
 const DATA=/*BASE_DATA*/null;
@@ -96,7 +99,43 @@ const frame=o=>{const u=unit(o.Up),r=unit(cross(u,unit(o.At)));return [r,u,unit(
 const rotation=(a,b)=>{const x=frame(a),y=frame(b);return [0,1,2].map(i=>[0,1,2].map(j=>x.reduce((s,v,k)=>s+y[k][i]*v[j],0)))};
 const FLAG='^BASE_FLAG', fields=['rx','ry','rz','tx','ty','tz'];
 let baseline, pivot, selected=0, applied=false, history=[], lastValues=[0,0,0,0,0,0], points=[], camera={yaw:.65,pitch:.45,zoom:1,pan:[0,0],center:[0,0,0]}, span=10;
-const canvas=$('view'),ctx=canvas.getContext('2d');
+const canvas=$('view'),overlayCtx=canvas.getContext('2d'),backdrop=$('backdrop'),gpuCanvas=$('gpuView');
+let ctx=overlayCtx;
+/*EDITOR_GPU*/
+let gpu=null,gpuFailure='',gpuModels=null,gpuAdapter='',benchmark=null,scheduled=false;
+const now=()=>typeof performance==='undefined'?Date.now():performance.now();
+const raf=fn=>typeof requestAnimationFrame==='function'?requestAnimationFrame(fn):fn();
+function cancelBenchmark(){
+ if(!benchmark)return;
+ camera.yaw=benchmark.yaw;benchmark=null;
+ $('benchmark').textContent='Benchmark (3 seconds)';$('benchmarkResult').textContent='Canceled';
+}
+function redraw(){if(!scheduled){scheduled=true;raf(()=>{scheduled=false;drawFrame()})}}
+function draw(){cancelBenchmark();drawFrame()}
+function resize2D(c,context,w,h,dpr){
+ const width=Math.round(w*dpr),height=Math.round(h*dpr);
+ if(c.width!==width||c.height!==height){c.width=width;c.height=height}
+ context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,w,h);
+}
+function gpuFrame(layers,w,h,dpr){
+ if($('display').value!=='shapes'||$('renderer').value==='canvas'||gpuFailure||!DATA.models)return null;
+ try{
+  if(gpu&&gpuModels!==DATA.models){gpu.dispose();gpu=null}
+  if(!gpu){gpu=new EditorGPU(gpuCanvas,DATA);gpuModels=DATA.models;gpuAdapter=gpu.renderer}
+  if(gpu.software&&$('renderer').value!=='gpu')return null;
+  const quality=$('quality').value,ratio=quality==='low'?.65:quality==='high'?Math.min(2,dpr):Math.min(1,dpr);
+  return gpu.render(layers,camera,span,w,h,ratio,project);
+ }catch(e){gpuFailure=String(e.message||e);if(gpu&&!gpu.gl.isContextLost()){try{gpu.dispose()}catch{}gpu=null}return null}
+}
+$('renderer').value='auto';$('quality').value='balanced';
+$('renderer').onchange=()=>{if($('renderer').value==='gpu')gpuFailure='';draw()};
+$('quality').onchange=draw;
+$('benchmark').onclick=()=>{if(benchmark){cancelBenchmark();redraw();return}
+ benchmark={yaw:camera.yaw,start:null,frames:0,cpu:0,backend:null};$('benchmark').textContent='Cancel benchmark';$('benchmarkResult').textContent='Running...';redraw()
+};
+gpuCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();gpuFailure='WebGL context lost';draw()});
+gpuCanvas.addEventListener('webglcontextrestored',()=>{gpu=null;gpuFailure='';draw()});
+
 const ground={y:0,depth:5,opacity:.16,center:[0,0,0]};
 const isWiring=o=>['^U_POWERLINE','^U_PORTALLINE','^U_PIPELINE'].includes(o.ObjectID);
 /* Socket offsets: https://github.com/djmonkeyuk/nms-base-builder
@@ -310,7 +349,7 @@ function options(){return {axes:['mx','my','mz'].map(id=>$(id).checked),rotate:$
 function setOptions(o){['mx','my','mz'].forEach((id,i)=>$(id).checked=o.axes[i]);$('measuredRotation').checked=o.rotate}
 function snapshot(){return {scope,members:[...members],hiddenMembers:[...hiddenMembers],bindings:clone(bindings),selected,applied,values:values(),baseline:clone(baseline),pivot:[...pivot],data:clone(DATA),detection:clone(detection),calibrationIndex,appliedOptions:clone(appliedOptions),options:options()}}
 const redoHistory=[];
-function remember(state=snapshot()){history.push(state);if(history.length>100)history.shift();redoHistory.length=0}
+function remember(state=snapshot()){cancelBenchmark();history.push(state);if(history.length>100)history.shift();redoHistory.length=0}
 function populate(){
  $('reference').replaceChildren();DATA.pairs.forEach(([i],n)=>{const opt=document.createElement('option');opt.value=n;opt.textContent=DATA.before.Objects[i].ObjectID+' · #'+i;$('reference').append(opt)});
 }
@@ -352,14 +391,24 @@ async function initialize(after,initial=false,selectedReference=null){
 }
 function euler(v,r){let [x,y,z]=v;let [a,b,c]=r.map(d=>d*Math.PI/180);[y,z]=[y*Math.cos(a)-z*Math.sin(a),y*Math.sin(a)+z*Math.cos(a)];[x,z]=[x*Math.cos(b)+z*Math.sin(b),-x*Math.sin(b)+z*Math.cos(b)];return [x*Math.cos(c)-y*Math.sin(c),x*Math.sin(c)+y*Math.cos(c),z]}
 function result(){const v=needsMovementScope()?[0,0,0,0,0,0]:values();if(!v.every(Number.isFinite))throw Error('Enter finite numbers in every adjustment field.');const output=clone(baseline),r=v.slice(0,3),t=v.slice(3);if(v.every(x=>x===0)){if(DATA.after&&scope)return connectOutput(output);connectionReport={internal:0,crossing:0,fixed:0,unresolved:0};return output;}output.Objects.forEach((o,i)=>{if(!movable(i)||(selectiveMovement()&&isWiring(o)))return;o.Position=add(add(euler(sub(o.Position,pivot),r),pivot),t);o.Up=euler(o.Up,r);o.At=euler(o.At,r)});return selectiveMovement()?connectOutput(output):output}
-function project(p){let [x,y,z]=sub(p,camera.center);const c=Math.cos(camera.yaw),s=Math.sin(camera.yaw);[x,z]=[x*c-z*s,x*s+z*c];const cp=Math.cos(camera.pitch),sp=Math.sin(camera.pitch);[y,z]=[y*cp-z*sp,y*sp+z*cp];return [canvas.clientWidth/2+x*camera.zoom+camera.pan[0],canvas.clientHeight/2-y*camera.zoom+camera.pan[1],z]}
-function fit(){const all=DATA.before.Objects.filter(visiblePart).map(o=>o.Position);const lo=[0,1,2].map(k=>Math.min(...all.map(p=>p[k]))),hi=[0,1,2].map(k=>Math.max(...all.map(p=>p[k])));camera.center=add(lo,hi).map(v=>v/2);ground.center=[...camera.center];span=Math.max(2,Math.hypot(...sub(hi,lo)));camera.zoom=Math.min(canvas.clientWidth,canvas.clientHeight)*.7/span;camera.pan=[0,0];draw()}
+let displayResult=null,displayKey=null,displayBaseline=null,displayBefore=null,displayWires=null,displayAfter=null,displayReport=null;
+function previewResult(){
+ const key=JSON.stringify([values(),pivot,scope,[...members],bindings]);
+ if(displayResult&&displayKey===key&&displayBaseline===baseline&&displayBefore===DATA.before&&displayAfter===DATA.after&&displayWires===wireNodes){
+  connectionReport={...displayReport};return displayResult
+ }
+ const out=result();displayResult=out;displayKey=key;displayBaseline=baseline;displayBefore=DATA.before;displayAfter=DATA.after;displayWires=wireNodes;displayReport={...connectionReport};return out
+}
+let projectionAngles=[],projectionTrig=[];
+function project(p){let [x,y,z]=sub(p,camera.center);if(projectionAngles[0]!==camera.yaw||projectionAngles[1]!==camera.pitch){projectionAngles=[camera.yaw,camera.pitch];projectionTrig=[Math.cos(camera.yaw),Math.sin(camera.yaw),Math.cos(camera.pitch),Math.sin(camera.pitch)]}const [c,s,cp,sp]=projectionTrig;[x,z]=[x*c-z*s,x*s+z*c];[y,z]=[y*cp-z*sp,y*sp+z*cp];return [canvas.clientWidth/2+x*camera.zoom+camera.pan[0],canvas.clientHeight/2-y*camera.zoom+camera.pan[1],z]}
+function fit(){cancelBenchmark();const all=DATA.before.Objects.filter(visiblePart).map(o=>o.Position);const lo=[0,1,2].map(k=>Math.min(...all.map(p=>p[k]))),hi=[0,1,2].map(k=>Math.max(...all.map(p=>p[k])));camera.center=add(lo,hi).map(v=>v/2);ground.center=[...camera.center];span=Math.max(2,Math.hypot(...sub(hi,lo)));camera.zoom=Math.min(canvas.clientWidth,canvas.clientHeight)*.7/span;camera.pan=[0,0];draw()}
 function line(a,b,color,width=1){a=project(a);b=project(b);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a.slice(0,2));ctx.lineTo(...b.slice(0,2));ctx.stroke()}
 function viewportObjects(out){
  if($('proposed').checked)return out.Objects;
  if($('original').checked)return DATA.before.Objects;
- return [];
+ return emptyViewport;
 }
+const emptyViewport=[];
 function groundPart(out){
  const i=scope?(members.size===1?[...members][0]:null):focusedPart;
  const part=viewportObjects(out)[i];
@@ -437,28 +486,32 @@ function markPart(o,color,radius,label){
   ctx.strokeText(label,x+14,yLabel);ctx.fillText(label,x+14,yLabel);
  }
 }
+let partToolsCache=null;
 function updatePartTools(out){
- const entries=viewportObjects(out).map((o,i)=>[i,o]).filter(([,o])=>visiblePart(o));
- const matches=matchingParts(entries);
- updatePartList('partMatches',matches,'No matches',partLabel);
- $('focusMatch').disabled=!matches.length;
- $('prevPart').disabled=$('nextPart').disabled=matches.length<2;
- for(const tool of elevationTools){
-  const enabled=$(tool.toggle).checked;
-  $(tool.panel).hidden=!enabled;
-  const elevation=enabled?tool.edge(...entries.map(([,o])=>o.Position[1])):null;
-  const ties=enabled?entries.filter(([,o])=>Math.abs(o.Position[1]-elevation)<=1e-6):[];
-  updatePartList(tool.list,ties,'No visible origins',entry=>partLabel(entry)+' · Y '+entry[1].Position[1].toFixed(3));
-  $(tool.button).disabled=!ties.length;
-  for(const [i,o] of ties){
-   markPart(o,tool.color,tool.radius,tool.label+' #'+i+' · Y '+o.Position[1].toFixed(3));
+ const source=viewportObjects(out),key=JSON.stringify([$('hideElectrical').checked,$('hideLogic').checked,$('partQuery').value,...elevationTools.map(tool=>$(tool.toggle).checked)]);
+ if(!partToolsCache||partToolsCache.source!==source||partToolsCache.key!==key){
+  const entries=source.map((o,i)=>[i,o]).filter(([,o])=>visiblePart(o)),matches=matchingParts(entries);
+  updatePartList('partMatches',matches,'No matches',partLabel);
+  $('focusMatch').disabled=!matches.length;
+  $('prevPart').disabled=$('nextPart').disabled=matches.length<2;
+  const highlights=[];
+  for(const tool of elevationTools){
+   const enabled=$(tool.toggle).checked;
+   $(tool.panel).hidden=!enabled;
+   const elevation=enabled?tool.edge(...entries.map(([,o])=>o.Position[1])):null;
+   const ties=enabled?entries.filter(([,o])=>Math.abs(o.Position[1]-elevation)<=1e-6):[];
+   updatePartList(tool.list,ties,'No visible origins',entry=>partLabel(entry)+' · Y '+entry[1].Position[1].toFixed(3));
+   $(tool.button).disabled=!ties.length;
+   for(const [i,o] of ties)highlights.push({o,color:tool.color,radius:tool.radius,label:tool.label+' #'+i+' · Y '+o.Position[1].toFixed(3)})
   }
+  partToolsCache={source,key,highlights}
  }
- const selected=entries.find(([i])=>i===focusedPart);
- if(selected)markPart(selected[1],'#fff',16);
+ for(const {o,color,radius,label} of partToolsCache.highlights)markPart(o,color,radius,label);
+ const selected=source[focusedPart];
+ if(selected&&visiblePart(selected))markPart(selected,'#fff',16);
 }
 function focusPart(i){
- const o=viewportObjects(result())[i];
+ cancelBenchmark(); const o=viewportObjects(result())[i];
  if(!o||!visiblePart(o))return;
  focusedPart=i;
  camera.center=[...o.Position];camera.pan=[0,0];
@@ -499,41 +552,77 @@ function appendModelFaces(faces,o,color){
   faces.push({a,b,c,color,depth:(a[2]+b[2]+c[2])/3,opacity:.45+.35*area/Math.hypot(...normal)});
  }
 }
-function draw(){try{const out=result(),w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);points=[];const [refOld,refNew]=pair();
-const layers=[];
-if($('original').checked)layers.push([DATA.before.Objects,true]);
-if($('proposed').checked)layers.push([out.Objects,false]);
-const markers=[], faces=[];
-drawGround(out);
-for(const [objects,original] of layers){
- for(const {o,i,p} of objects.map((o,i)=>({o,i,p:project(o.Position)})).filter(({o})=>visiblePart(o)).sort((a,b)=>a.p[2]-b.p[2])){
-  const fixed=o.ObjectID===FLAG,ref=i===(original?refOld:(applied?refNew:refOld));
+const layerCache=new Map();
+function renderLayer(objects,original,refOld,refNew){
+ const id=original?'original':'proposed',refIndex=original?refOld:(applied?refNew:refOld);
+ const key=JSON.stringify([scope,[...members],refIndex,$('hideElectrical').checked,$('hideLogic').checked]);
+ const saved=layerCache.get(id);if(saved?.source===objects&&saved.key===key)return saved;
+ const entries=[];
+ objects.forEach((o,i)=>{
+  if(!visiblePart(o))return;
+  const fixed=o.ObjectID===FLAG,ref=i===refIndex;
   const color=scope&&!fixed?(members.has(i)?'#ffe075':'#64738166'):fixed?'#ffb454':ref?'#64e6a3':original?'#8a97a780':'#55b5ff';
-  markers.push({p,color,radius:fixed||ref?6:3});
-  if(original)points.push({i,x:p[0],y:p[1]});
-  if($('display').value==='shapes'&&!isWiring(o))appendModelFaces(faces,o,color);
+  const rgba=[1,3,5].map(k=>parseInt(color.slice(k,k+2),16)/255);
+  entries.push({o,i,color:[...rgba,1],markerColor:color,radius:fixed||ref?6:3})
+ });
+ const layer={id,source:objects,key,objects:entries};layerCache.set(id,layer);return layer
+}
+let statusResult=null,statusKey=null;
+function drawFrame(){try{
+ const began=now(),out=previewResult(),w=canvas.clientWidth,h=canvas.clientHeight,dpr=window.devicePixelRatio||1;
+ if(!w||!h)return;
+ resize2D(canvas,overlayCtx,w,h,dpr);ctx=overlayCtx;points=[];const [refOld,refNew]=pair();
+ const layers=[];
+ if($('original').checked)layers.push(renderLayer(DATA.before.Objects,true,refOld,refNew));
+ if($('proposed').checked)layers.push(renderLayer(out.Objects,false,refOld,refNew));
+ const accelerated=gpuFrame(layers,w,h,dpr);
+ gpuCanvas.style.visibility=backdrop.style.visibility=accelerated?'visible':'hidden';
+ if(accelerated){ctx=backdrop.getContext('2d');resize2D(backdrop,ctx,w,h,dpr)}
+ drawGround(out);ctx=overlayCtx;
+ const markers=[],faces=[];
+ for(const layer of layers){
+  const projected=layer.objects.map(entry=>({...entry,p:project(entry.o.Position)}));
+  // Canvas retains depth order; WebGL owns triangle depth testing.
+  if(!accelerated)projected.sort((a,b)=>a.p[2]-b.p[2]);
+  for(const {o,i,p,markerColor:color,radius} of projected){
+   if(layer.id==='original')points.push({i,x:p[0],y:p[1]});
+   if(p[0]>=-radius&&p[0]<=w+radius&&p[1]>=-radius&&p[1]<=h+radius)markers.push({p,color,radius});
+   if(!accelerated&&$('display').value==='shapes'&&!isWiring(o))appendModelFaces(faces,o,color);
+  }
  }
-}
-for(const {a,b,c,color,opacity} of faces.sort((a,b)=>a.depth-b.depth)){
- ctx.fillStyle=color;ctx.globalAlpha=opacity;ctx.beginPath();
- ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.closePath();ctx.fill();
-}
-ctx.globalAlpha=1;
-for(const {p,color,radius} of markers){
- ctx.fillStyle=color;ctx.beginPath();ctx.arc(p[0],p[1],radius,0,Math.PI*2);ctx.fill();
-}
-if($('proposed').checked){const o=out.Objects[applied?refNew:refOld],f=frame(o),n=span*.09;if(visiblePart(o))f.forEach((v,i)=>line(o.Position,add(o.Position,v.map(x=>x*n)),['#ff7777','#64e6a3','#55b5ff'][i],3))}
+ for(const {a,b,c,color,opacity} of faces.sort((a,b)=>a.depth-b.depth)){
+  ctx.fillStyle=color;ctx.globalAlpha=opacity;ctx.beginPath();
+  ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.closePath();ctx.fill();
+ }
+ ctx.globalAlpha=1;
+ if(accelerated){
+  // Batch overlay markers in draw order, retaining each layer's palette.
+  const groups=new Map();
+  for(const marker of markers){const k=marker.color+'/'+marker.radius;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(marker)}
+  for(const group of groups.values()){ctx.fillStyle=group[0].color;ctx.beginPath();for(const {p,radius} of group){ctx.moveTo(p[0]+radius,p[1]);ctx.arc(p[0],p[1],radius,0,Math.PI*2)}ctx.fill()}
+ }else for(const {p,color,radius} of markers){ctx.fillStyle=color;ctx.beginPath();ctx.arc(p[0],p[1],radius,0,Math.PI*2);ctx.fill()}
+ if($('proposed').checked){const o=out.Objects[applied?refNew:refOld],f=frame(o),n=span*.09;if(visiblePart(o))f.forEach((v,i)=>line(o.Position,add(o.Position,v.map(x=>x*n)),['#ff7777','#64e6a3','#55b5ff'][i],3))}
 if(scope){wireNodes.forEach(([a,b],i)=>{const o=out.Objects[i];if(!visiblePart(o))return;line(o.Position,wireEnd(o),bindings[a]==='unresolved'||bindings[b]==='unresolved'?'#ff6677':(endpointMoves(a)!==endpointMoves(b)?'#dc8aff':'#7c9eaf'),2)})}
 updatePartTools(out);
 if(drag?.mode==='select'){ctx.strokeStyle='#ffe075';ctx.lineWidth=2;ctx.beginPath();const x=drag.localX,y=drag.localY,dx=drag.x-drag.startX,dy=drag.y-drag.startY;if($('shape').value==='circle')ctx.arc(x,y,Math.hypot(dx,dy),0,Math.PI*2);else ctx.rect(x,y,dx,dy);ctx.stroke()}
 // Local-axis adjustment handles at the selected pivot.
 const p=add(pivot,values().slice(3));if($('mode').value==='move'||$('mode').value==='rotate'){[0,1,2].forEach(i=>{let v=[0,0,0];v[i]=span*.15;line(p,add(p,v),['#ff7777','#64e6a3','#55b5ff'][i],Number($('axis').value)===i?4:1)})}
+const nextStatusKey=JSON.stringify([options(),selected,applied,scope,[...members],[...hiddenMembers],history.length,redoHistory.length,detection.message]);
+if(statusResult!==out||statusKey!==nextStatusKey){statusResult=out;statusKey=nextStatusKey;
 let max=0,changed=false;out.Objects.forEach((o,i)=>{if(o.ObjectID===FLAG)return;const source=DATA.before.Objects[i];max=Math.max(max,Math.hypot(...sub(o.Position,source.Position)));if(!sameGeometry(o,source))changed=true});
 let measured='No measured reference correction.';if(calibrationIndex!==null){const a=DATA.before.Objects[calibrationIndex],b=DATA.after.Objects[detection.map[calibrationIndex]],r=rotation(a,b),angle=Math.acos(Math.max(-1,Math.min(1,(r[0][0]+r[1][1]+r[2][2]-1)/2)))*180/Math.PI;const o=options(),delta=sub(b.Position,a.Position);measured='Measured movement XYZ: '+delta.map(v=>v.toFixed(3)).join(', ')+' units; rotation '+angle.toFixed(3)+'°.\nNext alignment: '+['X','Y','Z'].filter((_,k)=>o.axes[k]).map((name)=>name+' '+delta[['X','Y','Z'].indexOf(name)].toFixed(3)).join(', ')+(o.axes.some(Boolean)?' units. ':'No movement. ')+(o.rotate?'Full measured rotation.':'No rotation.');}
 $('status').textContent=(applied?'Reference correction applied.':'Manual editing.')+'\n'+measured+'\nManual rotation XYZ: '+values().slice(0,3).join(', ')+'°; movement XYZ: '+values().slice(3).join(', ')+'.\n'+out.Objects.length+' parts · largest movement '+max.toFixed(3)+' units.\n'+(!changed?'No meaningful geometric change.\n':'')+'Base Computer unchanged. Rotation order: X, then Y, then Z.';lastValues=values();$('download').disabled=scope&&((DATA.after&&!members.size)||connectionReport.unresolved>0);
-if(selectiveMovement())$('status').textContent+='\nSelective alignment: '+members.size+' pieces. Connections: '+connectionReport.internal+' internal, '+connectionReport.crossing+' crossing, '+connectionReport.fixed+' fixed, '+connectionReport.unresolved+' unresolved.'+(connectionReport.unresolved?(DATA.after?' Review ambiguous attachments or collapsed wires before export.':' Apply measured movement to review unresolved connections, or review the connection attachments.') : '')+' Existing free ends preserved: '+junctions.filter(n=>n.owner===null&&!n.ambiguous&&n.ends===1).length+'.';$('download').title=changed?'Download proposed base':'No meaningful geometric change';$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length;updateControls();
-
-}catch(e){$('status').textContent=e.message;$('download').disabled=true}}
+if(selectiveMovement())$('status').textContent+='\nSelective alignment: '+members.size+' pieces. Connections: '+connectionReport.internal+' internal, '+connectionReport.crossing+' crossing, '+connectionReport.fixed+' fixed, '+connectionReport.unresolved+' unresolved.'+(connectionReport.unresolved?(DATA.after?' Review ambiguous attachments or collapsed wires before export.':' Apply measured movement to review unresolved connections, or review the connection attachments.') : '')+' Existing free ends preserved: '+junctions.filter(n=>n.owner===null&&!n.ambiguous&&n.ends===1).length+'.';$('download').title=changed?'Download proposed base':'No meaningful geometric change';$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length;updateControls();}
+const elapsed=now()-began,backend=accelerated?'WebGL 2'+(gpu.software?' (software)':''):'Canvas 2D';
+$('diagnostics').textContent=backend+(accelerated?' | '+accelerated.geometries+' cached meshes, '+accelerated.calls+' draw calls, '+accelerated.triangles.toLocaleString()+' submitted triangles':'')+(gpuAdapter?' | '+gpuAdapter:'')+(gpuFailure&&$('display').value==='shapes'?' | Fallback: '+gpuFailure:!accelerated&&gpu?.software&&$('renderer').value==='auto'&&$('display').value==='shapes'?' | Software WebGL detected; using compatibility renderer':'')+' | '+elapsed.toFixed(1)+' ms CPU frame';
+if(benchmark){
+ const time=now();if(benchmark.start===null){benchmark.start=time;benchmark.backend=backend}else{benchmark.frames++;benchmark.cpu+=elapsed}
+ const duration=time-benchmark.start;
+ if(benchmark.backend!==backend){cancelBenchmark();redraw()}
+ else if(duration>=3000){$('benchmarkResult').textContent=backend+': '+(benchmark.frames*1000/duration).toFixed(1)+' FPS, '+(benchmark.cpu/Math.max(1,benchmark.frames)).toFixed(1)+' ms avg CPU/frame';camera.yaw=benchmark.yaw;benchmark=null;$('benchmark').textContent='Benchmark (3 seconds)';redraw()}
+ else{camera.yaw=benchmark.yaw+duration*.0007;redraw()}
+}
+}catch(e){statusResult=null;cancelBenchmark();gpuCanvas.style.visibility=backdrop.style.visibility='hidden';$('status').textContent=e.message;$('download').disabled=true}}
 function select(index){if(index===selected)return;remember();const old=[...pivot],v=values();selected=index;pivot=[...baseline.Objects[pair()[0]].Position];const r=v.slice(0,3),t=add(v.slice(3),sub(sub(old,euler(old,r)),sub(pivot,euler(pivot,r))));setValues([...r,...t]);choose();draw()}
 if(!DATA)throw Error('Generate an editor using one base export, optionally followed by an After export.');
 $('reference').onchange=()=>select(Number($('reference').value));
@@ -584,9 +673,10 @@ $('shapesMode').disabled=!DATA.before.Objects.some(o=>{
  try{return frame(o).every(v=>v.every(Number.isFinite))}catch{return false}
 });
 ['original','proposed','mode','axis','display'].forEach(id=>$(id).onchange=draw);
-$('fit').onclick=fit;['top','front','side'].forEach((id,i)=>$(id).onclick=()=>{camera.yaw=[0,0,Math.PI/2][i];camera.pitch=[Math.PI/2,0,0][i];draw()});
+$('fit').onclick=fit;['top','front','side'].forEach((id,i)=>$(id).onclick=()=>{cancelBenchmark();camera.yaw=[0,0,Math.PI/2][i];camera.pitch=[Math.PI/2,0,0][i];draw()});
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
+ cancelBenchmark();
  let mode=e.button===2?'pan':$('mode').value;
  if(window.location?.protocol==='aligner:'&&e.button===0&&e.ctrlKey&&(mode==='orbit'||mode==='pan')){
   mode=mode==='orbit'?'pan':'orbit';
@@ -623,7 +713,7 @@ canvas.onpointermove=e=>{
   v[k]+=(e.clientX-drag.startX-e.clientY+drag.startY)*(drag.mode==='move'?1/camera.zoom:.3);
   setValues(v);
  }
- draw();
+ if(drag.mode==='orbit'||drag.mode==='pan')redraw();else draw();
 };
 canvas.onpointerup=e=>{if(!drag)return;if(drag.mode==='select'&&scope){
  const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY,x=drag.localX,y=drag.localY,click=Math.hypot(dx,dy)<4;
@@ -642,7 +732,8 @@ canvas.onpointerup=e=>{if(!drag)return;if(drag.mode==='select'&&scope){
  }
  if(drag.mode==='orbit'&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<4){
   const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
-  const hits=points.map(p=>({...p,d:Math.hypot(x-p.x,y-p.y)})).filter(p=>p.d<10).sort((a,b)=>a.d-b.d);
+  const currentPoints=$('original').checked?DATA.before.Objects.map((o,i)=>({o,i,p:project(o.Position)})).filter(({o})=>visiblePart(o)).map(({i,p})=>({i,x:p[0],y:p[1]})):[];
+  const hits=currentPoints.map(p=>({...p,d:Math.hypot(x-p.x,y-p.y)})).filter(p=>p.d<10).sort((a,b)=>a.d-b.d);
   const hit=hits.find(p=>DATA.pairs.some(pair=>pair[0]===p.i));
   if(hit){
    focusedPart=hit.i;
@@ -654,7 +745,7 @@ canvas.onpointerup=e=>{if(!drag)return;if(drag.mode==='select'&&scope){
 };
 canvas.onpointercancel=()=>drag=null;
 canvas.onwheel=e=>{
- e.preventDefault();
+ cancelBenchmark();e.preventDefault();
  const rect=canvas.getBoundingClientRect();
  const pointer=[e.clientX-rect.left,e.clientY-rect.top];
  const center=[canvas.clientWidth/2,canvas.clientHeight/2];
@@ -662,7 +753,7 @@ canvas.onwheel=e=>{
  camera.zoom=Math.max(.0001,Math.min(1e6,oldZoom*Math.exp(-e.deltaY*.001)));
  const ratio=camera.zoom/oldZoom;
  camera.pan=camera.pan.map((pan,i)=>pan+(pointer[i]-center[i]-pan)*(1-ratio));
- draw();
+ redraw();
 };
 $('download').onclick=()=>reviewHiddenMovement(pendingMovement(),prior=>{try{if(prior)remember(prior);const out=result();if(scope&&((DATA.after&&!members.size)||connectionReport.unresolved))throw Error('Select pieces and resolve all connection attachments before export.');if(out.Objects.some(o=>['Position','Up','At'].some(k=>!o[k].every(Number.isFinite))))throw Error('Adjustment is too large. Enter smaller values.');const blob=new Blob([JSON.stringify(out,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Adjusted Base.nmsbase';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){$('status').textContent=e.message}finally{if(prior){$('undo').disabled=!history.length;$('redo').disabled=!redoHistory.length}}});
 $('partQuery').value='';
@@ -700,9 +791,11 @@ $('partQuery').value='';
   if(part&&Number.isFinite(part.Position[1]))setGroundY(part.Position[1]);
  };
 let openingCamera=clone(camera);
+window.addEventListener('pointerdown',e=>{if(e.target!==$('benchmark')&&benchmark){cancelBenchmark();redraw()}},true);
+window.addEventListener('keydown',e=>{if(e.target!==$('benchmark')&&benchmark){cancelBenchmark();redraw()}},true);
 window.addEventListener('resize',draw);updateFilenames();(async()=>{await initialize(DATA.after,true,DATA.selectedReference);buildConnections();fit();openingCamera=clone(camera)})();
 $('resetView').onclick=()=>{
- camera=clone(openingCamera);
+ cancelBenchmark();camera=clone(openingCamera);
  draw();
 };
 </script></html>
